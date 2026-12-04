@@ -45,6 +45,17 @@ export async function GET(req: NextRequest) {
   }
   out.linkedinRaw = raw
 
+  // Google Programmable Search, restricted to the last 3 weeks.
+  if (process.env.GOOGLE_API_KEY && process.env.GOOGLE_CSE_ID) {
+    const g = await fetch(`https://www.googleapis.com/customsearch/v1?key=${process.env.GOOGLE_API_KEY}&cx=${process.env.GOOGLE_CSE_ID}&q=${encodeURIComponent(`site:linkedin.com/posts ${q}`)}&dateRestrict=d21&num=10`)
+    const gj = await g.json().catch(() => ({})) as { error?: { message?: string }; items?: Array<{ link: string; title: string; snippet?: string; pagemap?: { metatags?: Array<Record<string, string>> } }> }
+    out.linkedinGoogle = {
+      status: g.status,
+      error: gj.error?.message ?? null,
+      results: (gj.items ?? []).map(i => ({ url: i.link.slice(0, 120), title: i.title.slice(0, 90), published: i.pagemap?.metatags?.[0]?.['article:published_time'] ?? null })),
+    }
+  }
+
   const { data: conns } = await supabase.from('platform_connections').select('*')
   for (const c of (conns ?? []) as PlatformConnection[]) {
     try {
