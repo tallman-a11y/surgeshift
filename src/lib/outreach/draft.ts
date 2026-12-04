@@ -33,7 +33,12 @@ export type OutreachDraft = {
 export async function draftOutreach(
   brand: OutreachBrand,
   prospect: { company: string; website: string; city: string | null; state: string | null; siteTitle: string; siteText: string },
+  opts: { hasVideo?: boolean } = {},
 ): Promise<OutreachDraft | null> {
+  // Until Tyler records the walkthrough, email 2 links the live demo — and must say so.
+  const second = opts.hasVideo
+    ? 'a line offering the short walkthrough video of him using it, with {{video}} on its own line'
+    : `a line offering the live demo — ${brand.name} running on a sample portfolio, no signup needed — with {{video}} on its own line (it is NOT a video; never call it one)`
   const sender = (brand.sender_name ?? 'Tyler').split(' ')[0]
   const prompt = `You help ${sender}, who is building ${brand.name}, write a short personal email to a small business that manages rentals.
 
@@ -62,7 +67,7 @@ TASK 2 — the sequence, if fit >= 55 (else empty strings). Plain text, no markd
 - contact_name: a first name ONLY if the site clearly names the owner/broker/manager; else null.
 - subject: honest and specific to them, under 60 characters, no clickbait, no "Re:".
 - email1 (max 110 words): open with "Hi <first name>," or "Hi there,". The first sentence shows it was written for them — one specific, TRUE detail from their website (the neighborhoods they cover, how long they've been around, the kind of properties they manage). Never invent a detail, never flatter. Then who ${sender} is and what ${brand.name} does in one or two sentences, relevant to a business like theirs. Mention it's free for up to 2 properties and every new account gets 14 days of everything. Ask them to try it and say what's missing. Put {{link}} on its own line. End with "${sender}".
-- email2 (max 60 words, a follow-up in the same thread, day 3): "one more note in case this got buried", then a line offering the walkthrough video with {{video}} on its own line, "If it's not a fit, no worries." End with "${sender}".
+- email2 (max 60 words, a follow-up in the same thread, day 3): "one more note in case this got buried", then ${second}, "If it's not a fit, no worries." End with "${sender}".
 - email3 (max 55 words, the last one, day 7): last note; ask which part of managing rentals eats most of their week, even if ${brand.name} isn't for them. No link. End with "${sender}".
 - Never: "I hope this email finds you well", pricing beyond the free tier, competitor names, urgency or scarcity, ALL CAPS, exclamation marks.
 

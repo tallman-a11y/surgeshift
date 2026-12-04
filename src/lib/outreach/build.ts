@@ -117,7 +117,7 @@ export async function buildAndDraft(
 
       let draft
       try {
-        draft = await draftOutreach(brand, { company: base.company, website: base.website, city, state, siteTitle: site.title, siteText: site.text })
+        draft = await draftOutreach(brand, { company: base.company, website: base.website, city, state, siteTitle: site.title, siteText: site.text }, { hasVideo: !!brand.outreach_video_url })
       } catch (e) {
         report.errors.push(`draft ${domain}: ${e instanceof Error ? e.message : String(e)}`)
         continue
