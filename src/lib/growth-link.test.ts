@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, vi } from 'vitest'
-import { linkedInPostId, parseLinkedInTitle, toLinkedInPost } from './scanner/linkedin'
+import { linkedInPostId, parseLinkedInTitle, parseSerperDate, toLinkedInPost } from './scanner/linkedin'
 import { choosePicks, clusterKey, isFresh, type Pick } from './picks'
 import { decodeCfEmail, extractEmails, pickEmail, contactLinks, domainOf } from './outreach/site'
 import { buildRawMessage, classifyThread, encodeHeader, formatAddress } from './outreach/gmail'
@@ -19,6 +19,16 @@ describe('LinkedIn parsing', () => {
     expect(parseLinkedInTitle('Jane Doe on LinkedIn: Anyone have a good way to track rent? | LinkedIn'))
       .toEqual({ author: 'Jane Doe', text: 'Anyone have a good way to track rent?' })
     expect(parseLinkedInTitle("Sam Lee's Post - LinkedIn")).toEqual({ author: 'Sam Lee', text: '' })
+    expect(parseLinkedInTitle('Tenants paying late every month? | Maria Lopez posted on the topic | LinkedIn'))
+      .toEqual({ author: 'Maria Lopez', text: 'Tenants paying late every month?' })
+  })
+
+  it("reads Google's post dates", () => {
+    const now = Date.parse('2026-12-03T12:00:00Z')
+    expect(parseSerperDate('3 days ago', now)).toBe('2026-11-30T12:00:00.000Z')
+    expect(parseSerperDate('1 week ago', now)).toBe('2026-11-26T12:00:00.000Z')
+    expect(parseSerperDate('Nov 28, 2026', now)?.slice(0, 10)).toBe('2026-11-28')
+    expect(parseSerperDate(undefined, now)).toBeNull()
   })
 
   it('keeps only /posts/ results and drops the tracking query', () => {
