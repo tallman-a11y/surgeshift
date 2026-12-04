@@ -33,6 +33,18 @@ export async function GET(req: NextRequest) {
   const li = await scanLinkedIn(['landlord rent collection'], { queries: 1 })
   out.linkedin = { count: li.length, sample: li.slice(0, 3).map(p => ({ author: p.author, title: p.title.slice(0, 80), at: p.publishedAt })) }
 
+  // Raw Brave answers for LinkedIn, to see what the index holds before any filtering.
+  const q = req.nextUrl.searchParams.get('li') ?? 'landlord tenant'
+  const raw: Record<string, unknown> = {}
+  for (const [label, fresh] of [['pm', '&freshness=pm'], ['any', '']] as const) {
+    const r = await fetch(`https://api.search.brave.com/res/v1/web/search?q=${encodeURIComponent(`site:linkedin.com/posts ${q}`)}&count=10${fresh}`, {
+      headers: { Accept: 'application/json', 'X-Subscription-Token': process.env.BRAVE_API_KEY ?? '' },
+    })
+    const j = await r.json().catch(() => ({})) as { web?: { results?: Array<{ url: string; title: string; page_age?: string; age?: string }> } }
+    raw[label] = { status: r.status, results: (j.web?.results ?? []).map(x => ({ url: x.url.slice(0, 120), title: x.title.slice(0, 90), page_age: x.page_age ?? null, age: x.age ?? null })) }
+  }
+  out.linkedinRaw = raw
+
   const { data: conns } = await supabase.from('platform_connections').select('*')
   for (const c of (conns ?? []) as PlatformConnection[]) {
     try {
