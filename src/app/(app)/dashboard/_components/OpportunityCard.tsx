@@ -31,12 +31,15 @@ export default function OpportunityCard({
   opp,
   verdict,
   onStatusChange,
+  defaultExpanded = false,
 }: {
   opp: Opportunity
   verdict?: PolicyVerdict
   onStatusChange: (id: string, status: string, dbAlreadyUpdated?: boolean) => void
+  defaultExpanded?: boolean
 }) {
-  const [expanded, setExpanded] = useState(false)
+  const [expanded, setExpanded] = useState(defaultExpanded)
+  const [marking, setMarking] = useState(false)
   const [copied, setCopied] = useState(false)
   const [replyText, setReplyText] = useState(opp.drafted_reply)
   const [posting, setPosting] = useState(false)
@@ -46,10 +49,34 @@ export default function OpportunityCard({
   const blocked = verdict?.decision === 'block'
   // Reddit rejects replies on archived posts outright, and the governor blocks
   // anything that risks the account — never offer one-click posting for either.
-  const canAutoPost = (opp.platform === 'reddit' || opp.platform === 'youtube')
+  // Reddit one-click posting waits on Reddit's API approval, so Reddit is pasted by
+  // hand like LinkedIn; set NEXT_PUBLIC_REDDIT_POSTING=1 once the app is approved.
+  const redditPostable = process.env.NEXT_PUBLIC_REDDIT_POSTING === '1'
+  const canAutoPost = (opp.platform === 'youtube' || (opp.platform === 'reddit' && redditPostable))
     && !(opp.platform === 'reddit' && age.tone === 'dead')
     && !blocked
-  const platformLabel = opp.platform === 'twitter' ? 'X/Twitter' : opp.platform
+  const platformLabel = opp.platform === 'twitter' ? 'X/Twitter' : opp.platform === 'linkedin' ? 'LinkedIn' : opp.platform
+
+  // Hand-pasted replies (Reddit until API approval, LinkedIn always): record the
+  // text that went out, the same as a one-click post does.
+  async function handleMarkPosted() {
+    setMarking(true)
+    setPostError(null)
+    try {
+      const res = await fetch('/api/opportunities/mark-posted', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ opportunityId: opp.id, replyText }),
+      })
+      const data = await res.json().catch(() => ({})) as { ok?: boolean; error?: string }
+      if (!res.ok || !data.ok) setPostError(data.error ?? 'Could not mark it posted')
+      else onStatusChange(opp.id, 'posted', true)
+    } catch {
+      setPostError('Network error — try again')
+    } finally {
+      setMarking(false)
+    }
+  }
 
   async function handleCopy() {
     // Ask the server for the attributable version first. Reddit replies are pasted
@@ -257,12 +284,13 @@ export default function OpportunityCard({
             ) : (
               <button
                 type="button"
-                onClick={() => onStatusChange(opp.id, 'posted')}
+                onClick={handleMarkPosted}
+                disabled={marking}
                 className="text-xs px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1.5 transition-all"
                 style={{ background: 'rgba(34,197,94,0.1)', color: 'var(--color-green)', border: '1px solid rgba(34,197,94,0.25)' }}
               >
-                <Send size={11} />
-                Mark Posted
+                {marking ? <Loader2 size={11} className="animate-spin" /> : <Send size={11} />}
+                {opp.platform === 'linkedin' || opp.platform === 'reddit' ? 'I posted it' : 'Mark Posted'}
               </button>
             )}
             <button

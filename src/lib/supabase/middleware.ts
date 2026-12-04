@@ -26,17 +26,23 @@ export async function updateSession(request: NextRequest) {
   const pathname = request.nextUrl.pathname
   const isAuthPage = pathname === '/login' || pathname.startsWith('/auth')
   const isApiRoute = pathname.startsWith('/api')
-  const isPublic = isAuthPage || isApiRoute || pathname === '/'
+  // /u/<token> is the unsubscribe page a cold-email recipient opens — never behind a login.
+  const isPublic = isAuthPage || isApiRoute || pathname === '/' || pathname.startsWith('/u/')
 
   if (!user && !isPublic) {
     const url = request.nextUrl.clone()
     url.pathname = '/login'
+    url.search = ''
+    // Remember where they were going (the morning email links straight to /picks).
+    url.searchParams.set('next', pathname + request.nextUrl.search)
     return NextResponse.redirect(url)
   }
 
   if (user && isAuthPage) {
     const url = request.nextUrl.clone()
-    url.pathname = '/app'
+    const next = request.nextUrl.searchParams.get('next')
+    url.search = ''
+    url.pathname = next && next.startsWith('/') && !next.startsWith('//') && !next.startsWith('/\\') ? next.split('?')[0] : '/app'
     return NextResponse.redirect(url)
   }
 

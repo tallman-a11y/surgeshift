@@ -1,6 +1,7 @@
 import { scanReddit, type RedditPost } from './reddit'
 import { scanYouTube, type YouTubeResult } from './youtube'
 import { scanTwitter, type TwitterResult } from './twitter'
+import { scanLinkedIn, type LinkedInPost } from './linkedin'
 import { scoreAndDraft, type Brand } from '../anthropic'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { createClient } from '../supabase/server'
@@ -24,6 +25,9 @@ function youtubeToRaw(p: YouTubeResult): RawPost {
 }
 function twitterToRaw(p: TwitterResult): RawPost {
   return { id: p.id, title: p.title, body: p.body, url: p.url, author: p.author, platform: 'twitter' }
+}
+function linkedInToRaw(p: LinkedInPost): RawPost {
+  return { id: p.id, title: p.title, body: p.body, url: p.url, author: p.author, platform: 'linkedin', publishedAt: p.publishedAt ?? undefined }
 }
 
 // Each scanner only consumes the head of the list (Reddit: 6 keywords + 4 subreddits,
@@ -49,7 +53,7 @@ export type ScanResult = {
   platform: string
   new_count: number
   total_scanned: number
-  platforms: { reddit: number; youtube: number; twitter: number }
+  platforms: { reddit: number; youtube: number; twitter: number; linkedin: number }
 }
 
 export async function runScan(
@@ -74,10 +78,13 @@ export async function runScan(
   // Collect all posts from all platforms. Recency windows live in each scanner:
   // stale threads are dropped BEFORE scoring so we never spend a Haiku call — or a
   // slot in the queue — on a thread nobody will read.
-  const [redditPosts, youtubePosts, twitterPosts] = await Promise.all([
+  // LinkedIn reads the list from a different offset than Reddit so the two Brave
+  // passes don't search the same four phrases on the same day.
+  const [redditPosts, youtubePosts, twitterPosts, linkedInPosts] = await Promise.all([
     scanReddit(keywords, subreddits, { maxAgeDays: opts.maxAgeDays }),
     scanYouTube(keywords, { commentMaxAgeDays: opts.maxAgeDays }),
     scanTwitter(keywords),
+    scanLinkedIn(rotateForToday(brand.keywords, 7)),
   ])
 
   // Interleave platforms before the scoring cap below; concatenating meant Reddit alone
@@ -85,6 +92,7 @@ export async function runScan(
   const allPosts: RawPost[] = interleave(
     redditPosts.map(redditToRaw),
     youtubePosts.map(youtubeToRaw),
+    linkedInPosts.map(linkedInToRaw),
     twitterPosts.map(twitterToRaw),
   )
     .filter(p => !existingIds.has(p.id))
@@ -147,6 +155,7 @@ export async function runScan(
       reddit: redditPosts.length,
       youtube: youtubePosts.length,
       twitter: twitterPosts.length,
+      linkedin: linkedInPosts.length,
     },
   })
 

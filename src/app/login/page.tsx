@@ -14,7 +14,7 @@ export default function LoginPage() {
     e.preventDefault()
     setLoading(true)
     setError('')
-    const result = await signIn(email, password)
+    const result = await signIn(email, password, new URLSearchParams(window.location.search).get('next'))
     if (result?.error) {
       setError(result.error)
       setLoading(false)

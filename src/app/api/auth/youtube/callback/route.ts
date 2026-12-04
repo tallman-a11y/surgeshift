@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { cookies } from 'next/headers'
+import { handleGmailCallback } from '@/lib/outreach/gmail-connect'
 
 export async function GET(req: NextRequest) {
   const appUrl = process.env.NEXT_PUBLIC_APP_URL!
@@ -9,6 +10,9 @@ export async function GET(req: NextRequest) {
   if (!user) return NextResponse.redirect(`${appUrl}/login`)
 
   const { searchParams } = req.nextUrl
+  // Gmail (outbound email) shares this registered redirect URI; its state is "gmail.<uuid>".
+  if (searchParams.get('state')?.startsWith('gmail.')) return handleGmailCallback(req, supabase, user.id)
+
   const code = searchParams.get('code')
   const state = searchParams.get('state')
   const error = searchParams.get('error')

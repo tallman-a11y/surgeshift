@@ -29,6 +29,21 @@ function ageLine(publishedAt?: string): string {
   return `Age: ${days} days old — likely dead; on Reddit it may be archived and reject replies entirely`
 }
 
+/**
+ * LinkedIn comments go out from the founder's own profile, by hand. The profile
+ * carries the link and says who he is, so the comment itself is pure help: LinkedIn
+ * buries comments with links, and a pitch under someone's post reads as spam to
+ * their whole network. Mentioning the product at all is the disclosure.
+ */
+function linkedInReplyRules(brand: Brand): string {
+  return `3. If score >= 35, write a LinkedIn COMMENT that the founder of ${brand.name} posts from his own profile:
+   - 2-4 sentences. Add one genuinely useful, specific point about THEIR post — a practical tip, a number, a step they might be missing.
+   - Reference specifics from their post; nothing generic like "Great post!".
+   - NO links and NO URLs of any kind.
+   - Don't mention ${brand.name} at all unless the post asks for a tool, app or recommendation. If it does, one short clause in first person as its builder ("I'm building ${brand.name}, which handles exactly this") — never as a customer, never an invented anecdote.
+   - No hashtags, no emoji, no sign-off.`
+}
+
 export async function scoreAndDraft(
   brand: Brand,
   post: { title: string; body: string; platform: string; subreddit?: string; publishedAt?: string }
@@ -62,14 +77,14 @@ TASK:
    - Below 30: No real connection, or so old that replying is pointless. Skip.
    Reserve 90+ for the handful you would stake the day on.
 2. Write a 2-3 sentence reason for the score.
-3. If score >= 35, write a natural, human-sounding reply that:
+${post.platform === 'linkedin' ? linkedInReplyRules(brand) : `3. If score >= 35, write a natural, human-sounding reply that:
    - Genuinely addresses their question or need first
    - Mentions ${brand.name} organically (not as an ad)
    - Includes the URL: ${brand.url}
    - Sounds like a knowledgeable community member, not a marketer
    - Is NOT generic — reference specifics from their post
    - ONLY mention the specific ${brand.name} feature(s) that solve their actual problem. Never bring up unrelated modules. Match the feature to their situation using the Description and Voice/Tone notes; never list features they did not ask about, and never bring up pricing unless they asked about cost.
-${brand.disclosure_line ? `   - End every reply with this exact disclosure line on its own line: "${brand.disclosure_line}"` : ''}
+${brand.disclosure_line ? `   - End every reply with this exact disclosure line on its own line: "${brand.disclosure_line}"` : ''}`}
    If score < 35, drafted_reply should be empty string.
 
 Respond ONLY in this JSON format (no markdown, no code block):

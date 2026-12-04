@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useState, useEffect } from 'react'
-import { Zap, Sparkles, Briefcase, Settings, LogOut, ScanSearch, TrendingUp, BarChart3, FileText, Menu, X } from 'lucide-react'
+import { Zap, Sparkles, Briefcase, Settings, LogOut, ScanSearch, TrendingUp, BarChart3, FileText, Menu, X, Sunrise, Mail } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { signOut } from '@/lib/supabase/auth-actions'
 import type { User } from '@supabase/supabase-js'
@@ -11,7 +11,9 @@ import { cn } from '@/lib/utils'
 
 const NAV = [
   { label: 'Shift', href: '/app', icon: Sparkles },
+  { label: "Today's picks", href: '/picks', icon: Sunrise },
   { label: 'Opportunities', href: '/dashboard', icon: TrendingUp },
+  { label: 'Outreach', href: '/outreach', icon: Mail },
   { label: 'Brands', href: '/brands', icon: Briefcase },
   { label: 'Content', href: '/content', icon: FileText },
   { label: 'Performance', href: '/performance', icon: BarChart3 },

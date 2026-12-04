@@ -2,7 +2,7 @@ import { createClient } from '@/lib/supabase/server'
 import { createServiceClient } from '@/lib/supabase/service'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
-import { MousePointerClick, MessageSquare, Target, ShieldAlert, ExternalLink } from 'lucide-react'
+import { MousePointerClick, MessageSquare, Target, ShieldAlert, ExternalLink, UserPlus } from 'lucide-react'
 import { timeAgo } from '@/lib/utils'
 
 export const metadata = { title: 'Performance — SurgeShift' }
@@ -80,7 +80,7 @@ export default async function PerformancePage() {
   const { data: brandRows } = await admin.from('brands').select('id, name').eq('user_id', user.id)
   const brandIds = (brandRows ?? []).map(b => b.id as string)
 
-  const [visitsRes, outcomesRes, calibrationRes, queueRes, postedRes] = await Promise.all([
+  const [visitsRes, outcomesRes, calibrationRes, queueRes, postedRes, signupsRes] = await Promise.all([
     admin
       .from('link_visits')
       .select('visited_at, tracked_links!inner(platform, subreddit, brands!inner(name), opportunities(title, score, thread_url))')
@@ -112,7 +112,17 @@ export default async function PerformancePage() {
       .select('id', { count: 'exact', head: true })
       .in('brand_id', brandIds)
       .eq('status', 'posted'),
+    // Signups the destination reported back (RealShift → /api/attribution/conversion).
+    admin
+      .from('link_conversions')
+      .select('occurred_at, tracked_links!inner(platform, subreddit, brand_id)')
+      .in('tracked_links.brand_id', brandIds.length ? brandIds : ['00000000-0000-0000-0000-000000000000'])
+      .eq('event', 'signup')
+      .order('occurred_at', { ascending: false })
+      .limit(500),
   ])
+  const signups = (signupsRes.data ?? []) as unknown as Array<{ occurred_at: string; tracked_links: { platform: string | null; subreddit: string | null } | null }>
+  const signupSources = new Set(signups.map(s => s.tracked_links?.subreddit ? `r/${s.tracked_links.subreddit}` : (s.tracked_links?.platform ?? '?')))
 
   const visits = (visitsRes.data ?? []) as unknown as VisitRow[]
   const outcomes = (outcomesRes.data ?? []) as unknown as OutcomeRow[]
@@ -172,12 +182,18 @@ export default async function PerformancePage() {
         </p>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <Stat
           icon={<MousePointerClick size={14} />}
           label="Demo visits"
           value={String(visits.length)}
           sub={visits.length === 0 ? 'none traced yet' : `latest ${timeAgo(visits[0].visited_at)}`}
+        />
+        <Stat
+          icon={<UserPlus size={14} />}
+          label="Signups"
+          value={String(signups.length)}
+          sub={signups.length === 0 ? 'none traced yet' : `from ${signupSources.size} source${signupSources.size === 1 ? '' : 's'} · latest ${timeAgo(signups[0].occurred_at)}`}
         />
         <Stat
           icon={<MessageSquare size={14} />}

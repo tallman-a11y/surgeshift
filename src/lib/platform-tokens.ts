@@ -39,8 +39,11 @@ export async function refreshRedditToken(conn: PlatformConnection): Promise<stri
   return data.access_token
 }
 
+/** Google grants (YouTube posting, Gmail sending) share one OAuth client. */
 export async function refreshYouTubeToken(conn: PlatformConnection): Promise<string> {
-  if (!conn.refresh_token) throw new TokenRefreshError('youtube', 'No YouTube refresh token stored — reconnect YouTube.')
+  const label = conn.platform === 'gmail' ? 'Gmail' : 'YouTube'
+  const where = conn.platform === 'gmail' ? 'on the Outreach page' : 'in Settings'
+  if (!conn.refresh_token) throw new TokenRefreshError(conn.platform, `No ${label} refresh token stored — reconnect ${label} ${where}.`)
 
   const res = await fetch('https://oauth2.googleapis.com/token', {
     method: 'POST',
@@ -56,9 +59,9 @@ export async function refreshYouTubeToken(conn: PlatformConnection): Promise<str
   if (!res.ok || !data.access_token) {
     // invalid_grant = the refresh token expired or was revoked (Google "Testing" apps expire them after 7 days).
     const why = data.error === 'invalid_grant'
-      ? 'YouTube access expired or was revoked'
+      ? `${label} access expired or was revoked`
       : `Google refused the token refresh (${data.error ?? `HTTP ${res.status}`})`
-    throw new TokenRefreshError('youtube', `${why} — reconnect YouTube in Settings.`)
+    throw new TokenRefreshError(conn.platform, `${why} — reconnect ${label} ${where}.`)
   }
   return data.access_token
 }

@@ -99,6 +99,7 @@ html, body {
 }
 .platform-reddit { color: #ff6314; border-color: rgba(255,99,20,0.3); background: rgba(255,99,20,0.1); }
 .platform-youtube { color: #ff0000; border-color: rgba(255,0,0,0.3); background: rgba(255,0,0,0.08); }
+.platform-linkedin { color: #3b8ed8; border-color: rgba(10,102,194,0.35); background: rgba(10,102,194,0.1); }
 .platform-twitter { color: #1d9bf0; border-color: rgba(29,155,240,0.3); background: rgba(29,155,240,0.08); }
 .platform-quora { color: #a82400; border-color: rgba(168,36,0,0.3); background: rgba(168,36,0,0.08); }
 

@@ -28,7 +28,7 @@ type LastScan = {
 type ScanResult = {
   new_count: number
   total_scanned: number
-  platforms?: { reddit: number; youtube: number; twitter: number }
+  platforms?: { reddit: number; youtube: number; twitter: number; linkedin?: number }
 }
 
 type DiagResult = {
@@ -175,7 +175,7 @@ export default function DashboardClient({
             Scan complete — {scanResult.new_count} new opportunities from {scanResult.total_scanned} posts scored
             {scanResult.platforms && (
               <span style={{ color: 'var(--color-text-muted)', fontWeight: 400 }}>
-                {' '}(Reddit {scanResult.platforms.reddit} · YouTube {scanResult.platforms.youtube} · X {scanResult.platforms.twitter})
+                {' '}(Reddit {scanResult.platforms.reddit} · YouTube {scanResult.platforms.youtube} · LinkedIn {scanResult.platforms.linkedin ?? 0} · X {scanResult.platforms.twitter})
               </span>
             )}
           </span>
