@@ -45,6 +45,23 @@ export async function GET(req: NextRequest) {
   }
   out.linkedinRaw = raw
 
+  // Other query shapes: recent posts sometimes index under /feed/update/ or only by domain.
+  const variants: Record<string, unknown> = {}
+  for (const [label, query, fresh] of [
+    ['posts-pw', `site:linkedin.com/posts ${q}`, 'pw'],
+    ['feed-pm', `site:linkedin.com/feed/update ${q}`, 'pm'],
+    ['domain-pm', `site:linkedin.com ${q} landlords`, 'pm'],
+    ['nosite-pm', `linkedin ${q} tenants rent post`, 'pm'],
+  ] as const) {
+    const r = await fetch(`https://api.search.brave.com/res/v1/web/search?q=${encodeURIComponent(query)}&count=10&freshness=${fresh}`, {
+      headers: { Accept: 'application/json', 'X-Subscription-Token': process.env.BRAVE_API_KEY ?? '' },
+    })
+    const j = await r.json().catch(() => ({})) as { web?: { results?: Array<{ url: string; page_age?: string }> } }
+    const rs = j.web?.results ?? []
+    variants[label] = { n: rs.length, linkedin: rs.filter(x => x.url.includes('linkedin.com')).slice(0, 4).map(x => `${x.page_age?.slice(0, 10) ?? '?'} ${x.url.slice(0, 90)}`) }
+  }
+  out.linkedinVariants = variants
+
   // Google Programmable Search, restricted to the last 3 weeks.
   if (process.env.GOOGLE_API_KEY && process.env.GOOGLE_CSE_ID) {
     const g = await fetch(`https://www.googleapis.com/customsearch/v1?key=${process.env.GOOGLE_API_KEY}&cx=${process.env.GOOGLE_CSE_ID}&q=${encodeURIComponent(`site:linkedin.com/posts ${q}`)}&dateRestrict=d21&num=10`)
