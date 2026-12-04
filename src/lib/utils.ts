@@ -54,3 +54,12 @@ export function truncate(str: string, len: number): string {
   if (str.length <= len) return str
   return str.slice(0, len).trimEnd() + '…'
 }
+
+/** YouTube's API returns titles HTML-encoded ("Fix &amp; Flip"); show them as text. */
+export function decodeEntities(s: string): string {
+  return s
+    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&')
+}

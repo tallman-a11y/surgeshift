@@ -1,6 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import { selectPicks, type BrandForPicks } from '@/lib/picks'
+import { decodeEntities } from '@/lib/utils'
 import PicksClient, { type PickSection } from './_components/PicksClient'
 
 export const metadata = { title: "Today's picks — SurgeShift" }
@@ -17,13 +18,16 @@ export default async function PicksPage() {
 
   const { data: brands } = await supabase
     .from('brands')
-    .select('id, name, user_id, subreddits, max_posts_per_day, subreddit_cooldown_days')
+    .select('id, name, user_id, subreddits, max_posts_per_day, subreddit_cooldown_days, outreach_queries')
     .eq('user_id', user.id)
     .eq('active', true)
     .order('created_at')
 
   const sections: PickSection[] = []
-  for (const brand of (brands ?? []) as BrandForPicks[]) {
+  // The brand in a growth push (it has an outbound list) comes first, as in the email.
+  const ordered = [...((brands ?? []) as Array<BrandForPicks & { outreach_queries: string[] | null }>)]
+    .sort((a, b) => Number(!!b.outreach_queries) - Number(!!a.outreach_queries))
+  for (const brand of ordered) {
     const { picks, cap, postedToday } = await selectPicks(supabase, brand)
     sections.push({
       brandId: brand.id,
@@ -34,8 +38,8 @@ export default async function PicksPage() {
         id: p.id,
         platform: p.platform,
         thread_url: p.thread_url,
-        title: p.title ?? '',
-        body: p.body ?? '',
+        title: decodeEntities(p.title ?? ''),
+        body: decodeEntities(p.body ?? ''),
         author: p.author ?? '',
         subreddit: p.subreddit ?? undefined,
         score: p.score,

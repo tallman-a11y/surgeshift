@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServiceClient } from '@/lib/supabase/service'
 import { sendEmail } from '@/lib/email'
-import { threadAge } from '@/lib/utils'
+import { decodeEntities, threadAge } from '@/lib/utils'
 import { selectPicks, type BrandForPicks, type Pick } from '@/lib/picks'
 
 export const runtime = 'nodejs'
@@ -21,7 +21,7 @@ export const maxDuration = 120
  * Rules kept: never sends an empty brief; at most once per user per day.
  */
 
-type BrandRow = BrandForPicks & { name: string }
+type BrandRow = BrandForPicks & { name: string; outreach_queries: string[] | null }
 
 function esc(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
@@ -52,13 +52,15 @@ export async function GET(req: NextRequest) {
 
   const { data: brands } = await supabase
     .from('brands')
-    .select('id, name, user_id, subreddits, max_posts_per_day, subreddit_cooldown_days')
+    .select('id, name, user_id, subreddits, max_posts_per_day, subreddit_cooldown_days, outreach_queries')
     .eq('active', true)
     .order('created_at')
   if (!brands?.length) return NextResponse.json({ sent: 0, reason: 'no active brands' })
 
   const byUser = new Map<string, BrandRow[]>()
-  for (const b of brands as BrandRow[]) byUser.set(b.user_id, [...(byUser.get(b.user_id) ?? []), b])
+  // The brand in a growth push (it has an outbound list) leads the email.
+  const ordered = [...(brands as BrandRow[])].sort((a, b) => Number(!!b.outreach_queries) - Number(!!a.outreach_queries))
+  for (const b of ordered) byUser.set(b.user_id, [...(byUser.get(b.user_id) ?? []), b])
 
   const results: Array<Record<string, unknown>> = []
 
@@ -131,9 +133,9 @@ export async function GET(req: NextRequest) {
             <div style="font:600 12px ui-monospace,SFMono-Regular,Menlo,monospace;color:#6b7288;letter-spacing:.04em;">
               ${esc(String(p.score))} · ${esc(where)} · ${esc(age.label)}${HOW[p.platform] ? ` · ${esc(HOW[p.platform])}` : ''}
             </div>
-            <div style="font:600 15px/1.4 ${font};color:#10131f;margin:5px 0 8px;">${esc(p.title ?? 'Untitled')}</div>
+            <div style="font:600 15px/1.4 ${font};color:#10131f;margin:5px 0 8px;">${esc(decodeEntities(p.title ?? 'Untitled'))}</div>
             <div style="font:400 13px/1.55 ${font};color:#3d4256;background:#f5f6fa;border-left:3px solid #c7cbe0;padding:8px 11px;margin-bottom:9px;">
-              ${esc(draft.length > 260 ? draft.slice(0, 257) + '…' : draft)}
+              ${esc(decodeEntities(draft.length > 260 ? draft.slice(0, 257) + '…' : draft))}
             </div>
             <a href="${esc(`${appUrl}/picks#${p.id}`)}" style="font:600 13px ${font};color:#4f46e5;text-decoration:none;">Open it ready to post →</a>
           </td></tr>`
