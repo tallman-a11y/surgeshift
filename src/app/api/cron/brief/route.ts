@@ -3,6 +3,8 @@ import { createServiceClient } from '@/lib/supabase/service'
 import { sendEmail } from '@/lib/email'
 import { decodeEntities, threadAge } from '@/lib/utils'
 import { selectPicks, type BrandForPicks, type Pick } from '@/lib/picks'
+import { teamFeedbackLine } from '@/lib/selfheal/brief'
+import { isFounderEmail } from '@/lib/selfheal/reporter'
 
 export const runtime = 'nodejs'
 export const maxDuration = 120
@@ -160,6 +162,8 @@ export async function GET(req: NextRequest) {
     const resultLine = (visits || signups)
       ? `Yesterday your posts and emails brought ${esc(plural(visits ?? 0, 'visit'))} and ${esc(plural(signups ?? 0, 'signup'))}.`
       : ''
+    // One line about what people told Shift (ideas, problem reports) — the founder's brief only, never its own email.
+    const teamLine = isFounderEmail(to) ? await teamFeedbackLine(supabase, since) : ''
 
     const html = `<!doctype html><html><body style="margin:0;padding:0;background:#f5f6fa;">
       <table cellpadding="0" cellspacing="0" width="100%" style="background:#f5f6fa;padding:28px 16px;">
@@ -170,6 +174,7 @@ export async function GET(req: NextRequest) {
               <div style="font:400 14px/1.6 ${font};color:#4b5163;margin-top:6px;">
                 ${pickCount ? `Today's ${esc(plural(pickCount, 'pick'))}: fresh threads your posting rules allow, one per community. Make each one sound like you before it goes out.` : 'No fresh threads cleared the bar today.'}
                 ${resultLine ? `<br>${resultLine}` : ''}
+                ${teamLine ? `<br>${esc(teamLine)}` : ''}
               </div>
               ${pickBlocks}
               ${outreachBlock}
@@ -187,6 +192,7 @@ export async function GET(req: NextRequest) {
     const text = [
       pickCount ? `Today's ${plural(pickCount, 'pick')}:` : 'No fresh threads cleared the bar today.',
       resultLine,
+      teamLine,
       '',
       ...sections.flatMap(s => [
         s.brand.name,
@@ -202,7 +208,7 @@ export async function GET(req: NextRequest) {
     ].filter(l => l !== '').join('\n')
 
     if (dryRun) {
-      results.push({ userId, to, subject, picks: sections.map(s => ({ brand: s.brand.name, ids: s.picks.map(p => `${p.platform}:${p.score}:${p.id}`) })), approve, replies: replies.length, visits, signups })
+      results.push({ userId, to, subject, teamLine, picks: sections.map(s => ({ brand: s.brand.name, ids: s.picks.map(p => `${p.platform}:${p.score}:${p.id}`) })), approve, replies: replies.length, visits, signups })
       continue
     }
 

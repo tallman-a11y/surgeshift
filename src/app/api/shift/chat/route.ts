@@ -14,6 +14,7 @@ import { surgeShiftPersona } from '@/lib/shift-brain'
 import { recordSignal } from '@/lib/learning'
 import { getWorkspace, actorName } from '@/lib/workspace'
 import { postReply } from '@/lib/post-reply'
+import { SELF_HEAL_TOOLS, prepareSelfHeal, selfHealLabel } from '@/lib/selfheal/tools'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -527,6 +528,9 @@ export async function POST(req: NextRequest) {
     content: m.content,
   }))
 
+  // Self-healing + ideas (lib/selfheal/tools.ts): report_bug / share_idea, and fixes owed to this person.
+  const selfHeal = await prepareSelfHeal(req, user.id)
+
   const encoder = new TextEncoder()
 
   const stream = new ReadableStream({
@@ -546,9 +550,9 @@ export async function POST(req: NextRequest) {
           const apiStream = anthropic.messages.stream({
             model: 'claude-sonnet-4-6',
             max_tokens: 4096,
-            system: systemPrompt,
+            system: systemPrompt + selfHeal.prompt,
             messages: claudeMessages,
-            tools: SHIFT_TOOLS,
+            tools: [...SHIFT_TOOLS, ...SELF_HEAL_TOOLS],
           })
 
           for await (const event of apiStream) {
@@ -575,9 +579,9 @@ export async function POST(req: NextRequest) {
           const toolResults: Anthropic.ToolResultBlockParam[] = []
 
           for (const toolUse of toolUseBlocks) {
-            send({ type: 'tool_start', name: toolUse.name, label: getToolLabel(toolUse.name) })
+            send({ type: 'tool_start', name: toolUse.name, label: selfHealLabel(toolUse.name) ?? getToolLabel(toolUse.name) })
 
-            const result = await executeTool(
+            const result = (await selfHeal.run(toolUse.name, toolUse.input)) ?? await executeTool(
               toolUse.name,
               toolUse.input as Record<string, unknown>,
               supabase,

@@ -1,0 +1,70 @@
+# Self-healing pipeline, approval stage (SurgeShift port of FundShift's, 2026-12-19): Shift
+# approves its own fixes (Tyler, 2026-12-02: "the only stuff I want to approve is if you are unsure
+# because it's a decision rather than a fix"). When CI finishes on an autofix PR, an independent
+# model reviews it; a fix is squash-merged, watched until production serves it, smoke-checked
+# (rolled back automatically if the site breaks), and the app records it fixed — Shift then tells
+# the person who reported it. Decisions are labelled shift-decision and recorded for Tyler (the
+# developer command center). Repo variable SHIFT_AUTOFIX_AUTOMERGE must be "true" for fixes to ship
+# on their own; otherwise every approved fix waits as a decision.
+# Script: .github/scripts/autofix-review.mjs. Run by hand: Actions → Shift Autofix Review → pr.
+name: Shift Autofix Review
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+  # Tyler merged a fix that waited for him: record it once it's live.
+  # pull_request_target runs this file from master (never the PR's code), so the
+  # callback's OIDC token names master.
+  pull_request_target:
+    types: [closed]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Autofix PR number to review now
+        required: true
+
+permissions:
+  contents: write        # merge, and roll back if the site fails its check
+  pull-requests: write
+  issues: write          # the shift-decision label
+  checks: read
+  statuses: read
+  id-token: write        # signs the callback to the app (src/app/api/bugs/autofix)
+
+concurrency:
+  group: shift-autofix-review-${{ github.event.workflow_run.head_branch || github.event.pull_request.head.ref || github.event.inputs.pr }}
+  cancel-in-progress: false
+
+jobs:
+  review:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request' && startsWith(github.event.workflow_run.head_branch, 'autofix/') && github.event.workflow_run.head_repository.full_name == github.repository) ||
+      (github.event_name == 'pull_request_target' && github.event.pull_request.merged == true && startsWith(github.event.pull_request.head.ref, 'autofix/') && github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      # master only: the reviewer's own script. The PR's code is read through the API and
+      # sent to the reviewer as text; it never runs in this job.
+      - uses: actions/checkout@v4
+        with:
+          ref: master
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Review, merge, ship, notify
+        run: node .github/scripts/autofix-review.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          AUTOMERGE: ${{ vars.SHIFT_AUTOFIX_AUTOMERGE }}
+          BASE_BRANCH: master
+          APP_URL: https://surgeshiftai.com
+          PR_NUMBER: ${{ github.event.inputs.pr }}
+          MERGED_PR: ${{ github.event_name == 'pull_request_target' && github.event.pull_request.number || '' }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
