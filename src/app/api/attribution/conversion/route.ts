@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { timingSafeEqual } from 'node:crypto'
 import { createServiceClient } from '@/lib/supabase/service'
+import { attributionSecrets, secretMatches } from '@/lib/attribution-secret'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
@@ -10,22 +10,19 @@ export const runtime = 'nodejs'
  *
  * /api/attribution/visit counts clicks; this counts what the growth plan is
  * measured on — signups per post and per email. Unlike the visit beacon it is
- * server-to-server: the destination (RealShift) reports it from its own backend
- * with ATTRIBUTION_SECRET, so a browser can't inflate the numbers.
+ * server-to-server: each destination (RealShift, WeldShift, ShapeShift) reports it
+ * from its own backend with its own secret, so a browser can't inflate the numbers.
  *
  *   POST { ref, event: 'signup' | 'paid', externalId }
- *   header x-attribution-secret: <ATTRIBUTION_SECRET>
+ *   header x-attribution-secret: <that destination's secret>
  *
- * externalId is the destination's own user id; with (ref, event) it makes the
- * report idempotent, so a retry never counts twice.
+ * Accepted secrets: ATTRIBUTION_SECRET (RealShift) + ATTRIBUTION_SECRET_<PRODUCT>
+ * (lib/attribution-secret.ts). externalId is the destination's own user id; with
+ * (ref, event) it makes the report idempotent, so a retry never counts twice.
  */
 
 function secretOk(given: string | null): boolean {
-  const want = process.env.ATTRIBUTION_SECRET
-  if (!want || !given) return false
-  const a = Buffer.from(given)
-  const b = Buffer.from(want)
-  return a.length === b.length && timingSafeEqual(a, b)
+  return secretMatches(given, attributionSecrets())
 }
 
 export async function POST(req: NextRequest) {
