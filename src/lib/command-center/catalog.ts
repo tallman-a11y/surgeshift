@@ -146,7 +146,7 @@ const opportunities: Def = {
   name: 'surgeshift.opportunities', title: 'Threads', risk: 'read', tester: 'yes',
   input: obj({
     status: { type: 'string', title: 'Which', enum: [...STATUSES] },
-    brand_id: { type: 'string', title: 'Brand', format: 'uuid' },
+    brand: { type: 'string', title: 'Brand', maxLength: 80 },
     limit: { type: 'integer', title: 'How many', minimum: 1, maximum: 100 },
   }),
   summary: 'Threads SurgeShift found, best first, with the drafted reply. Waiting ones can be posted, marked posted, or dismissed.',
@@ -154,8 +154,10 @@ const opportunities: Def = {
     const ws = await workspace(ctx)
     const status = (input.status as string | undefined) ?? 'pending'
     const brands = await brandsOf(ctx, ws)
-    const pick = input.brand_id ? brands.filter((b) => b.id === input.brand_id) : brands
-    if (input.brand_id && !pick.length) throw new ActError("That brand isn't in this workspace.", 404)
+    // A brand by name (any part of it, any case), or its id.
+    const want = ((input.brand as string | undefined) ?? '').toLowerCase()
+    const pick = want ? brands.filter((b) => b.id === want || b.name.toLowerCase().includes(want)) : brands
+    if (want && !pick.length) throw new ActError(`No brand here matches “${input.brand}”.`, 404)
     const names = new Map(brands.map((b) => [b.id, b.name]))
     const ids = pick.map((b) => b.id)
     const limit = (input.limit as number | undefined) ?? 25
@@ -185,7 +187,7 @@ const opportunities: Def = {
     const label = STATUS_LABEL[status].toLowerCase()
     return {
       kind: 'table',
-      title: `${STATUS_LABEL[status]} threads${input.brand_id ? ` · ${pick[0].name}` : ''}`,
+      title: `${STATUS_LABEL[status]} threads${want ? ` · ${pick.map((b) => b.name).join(', ')}` : ''}`,
       summary: total > rows.length ? `Showing ${rows.length} of ${total.toLocaleString('en-US')} ${label}` : `${plural(total, 'thread')} ${label}`,
       columns: [
         { key: 'title', label: 'Thread' }, { key: 'brand', label: 'Brand' }, { key: 'where', label: 'Where' }, { key: 'score', label: 'Score', kind: 'number' },

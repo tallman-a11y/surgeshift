@@ -196,6 +196,10 @@ describe('writes and undo', () => {
     const t = await runAction(ctxFor('owner'), 'surgeshift.opportunities', {}, false) as unknown as { rows: Array<{ id: string }>; rowActions: unknown[] }
     expect(t.rows.map((r) => r.id)).toEqual([OPP])
     expect(t.rowActions).toHaveLength(3)
+    const byName = await runAction(ctxFor('owner'), 'surgeshift.opportunities', { brand: 'real' }, false) as unknown as { rows: Array<{ id: string }>; title: string }
+    expect(byName.rows.map((r) => r.id)).toEqual([OPP])
+    expect(byName.title).toBe('Waiting threads · RealShift')
+    await expect(runAction(ctxFor('owner'), 'surgeshift.opportunities', { brand: 'Shift Command test' }, false)).rejects.toThrow(/No brand here matches/)
     const a = await runAction(ctxFor('owner'), 'surgeshift.account', {}, false) as unknown as { rows: Array<{ id: string; value: string }> }
     expect(a.rows.find((r) => r.id === 'workspace')!.value).toBe('Owner, with 1 member')
   })
