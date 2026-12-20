@@ -17,10 +17,17 @@ export async function GET(req: NextRequest) {
 
   const supabase = createServiceClient()
 
-  const { data: brands, error } = await supabase
-    .from('brands')
-    .select('*')
-    .eq('active', true)
+  // `?brand=<id>` scans one brand now (same CRON_SECRET gate) — used to run a newly
+  // added or refreshed brand's first scan without re-scanning (and re-paying for)
+  // every other brand. The daily cron passes nothing and scans them all.
+  const only = req.nextUrl.searchParams.get('brand')
+  if (only && !/^[0-9a-f-]{36}$/i.test(only)) {
+    return NextResponse.json({ error: 'brand must be a brand id' }, { status: 400 })
+  }
+
+  let query = supabase.from('brands').select('*').eq('active', true)
+  if (only) query = query.eq('id', only)
+  const { data: brands, error } = await query
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   if (!brands || brands.length === 0) {
