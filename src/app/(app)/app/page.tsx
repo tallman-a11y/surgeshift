@@ -71,12 +71,17 @@ export default function ShiftIntelligencePage() {
     return () => { cancelled = true }
   }, [shiftSays])
 
-  const saveWalk = useCallback((step: number, done: boolean) =>
-    fetch('/api/walkthrough', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ step, done }),
-    }).catch(() => {}), [])
+  // Saves go out one at a time, in order: quick taps must never land an older step last.
+  const saveQueue = useRef<Promise<unknown>>(Promise.resolve())
+  const saveWalk = useCallback((step: number, done: boolean) => {
+    saveQueue.current = saveQueue.current.then(() =>
+      fetch('/api/walkthrough', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ step, done }),
+      }).catch(() => {}))
+    return saveQueue.current
+  }, [])
 
   async function handleQuickReply(key: string) {
     if (!walk) return
