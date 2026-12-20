@@ -200,6 +200,7 @@ input::placeholder, textarea::placeholder { color: var(--color-text-dim); }
   border: 1px solid rgba(99,102,241,0.15);
 }
 .shift-li {
+  list-style: none; /* the ::before dot is the bullet; no second browser disc */
   padding-left: 1.2em;
   position: relative;
   margin: 0.25em 0;

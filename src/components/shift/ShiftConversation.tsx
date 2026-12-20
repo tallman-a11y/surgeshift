@@ -164,6 +164,8 @@ function renderMarkdownLite(text: string): string {
     .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
     .replace(/`([^`]+)`/g, '<code class="shift-code">$1</code>')
     .replace(/^- (.+)$/gm, '<li class="shift-li">$1</li>')
+    // Consecutive items are already blocks; a <br/> between them doubled every gap.
+    .replace(/<\/li>\n(?!\n)/g, '</li>')
     .replace(/\n\n/g, '</p><p class="shift-p">')
     .replace(/\n/g, '<br/>')
 }
