@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
+import { getWorkspace } from '@/lib/workspace'
 import { createServiceClient } from '@/lib/supabase/service'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
@@ -70,14 +71,15 @@ function Empty({ children }: { children: React.ReactNode }) {
 
 export default async function PerformancePage() {
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/login')
+  const ws = await getWorkspace(supabase)
+  if (!ws) redirect('/login')
+  const { ownerId } = ws
 
   // shift_learning_outcomes is service-role only, and the joins below are read-only
   // aggregates over this user's own brands, so one admin client serves the page.
   const admin = createServiceClient()
 
-  const { data: brandRows } = await admin.from('brands').select('id, name').eq('user_id', user.id)
+  const { data: brandRows } = await admin.from('brands').select('id, name').eq('user_id', ownerId)
   const brandIds = (brandRows ?? []).map(b => b.id as string)
 
   const [visitsRes, outcomesRes, calibrationRes, queueRes, postedRes, signupsRes] = await Promise.all([
@@ -98,7 +100,7 @@ export default async function PerformancePage() {
     admin
       .from('shift_learning_outcomes')
       .select('predicted_value, actual_value')
-      .eq('user_id', user.id)
+      .eq('user_id', ownerId)
       .eq('prediction_type', 'opportunity_score')
       .limit(500),
     admin
@@ -162,7 +164,7 @@ export default async function PerformancePage() {
   const { data: policies } = await admin
     .from('subreddit_policies')
     .select('subreddit, stance')
-    .eq('user_id', user.id)
+    .eq('user_id', ownerId)
   const stanceBySub = new Map((policies ?? []).map(p => [p.subreddit as string, p.stance as string]))
   const queueSplit = { allowed: 0, caution: 0, banned: 0, youtube: 0 }
   for (const q of queue) {

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { getWorkspace } from '@/lib/workspace'
 import { evaluatePosting, type PolicyBrand, type PolicyVerdict } from '@/lib/posting-policy'
 
 export const dynamic = 'force-dynamic'
@@ -11,8 +12,9 @@ export const dynamic = 'force-dynamic'
  */
 export async function POST(req: NextRequest) {
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const ws = await getWorkspace(supabase)
+  if (!ws) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const { ownerId } = ws
 
   const { ids } = await req.json() as { ids?: string[] }
   if (!Array.isArray(ids) || ids.length === 0) return NextResponse.json({ verdicts: {} })
@@ -30,7 +32,7 @@ export async function POST(req: NextRequest) {
   const { data: brands } = await supabase
     .from('brands')
     .select('id, user_id, subreddits, max_posts_per_day, subreddit_cooldown_days')
-    .eq('user_id', user.id)
+    .eq('user_id', ownerId)
     .in('id', [...new Set(rows.map(r => r.brand_id))])
 
   const byId = new Map((brands as PolicyBrand[] ?? []).map(b => [b.id, b]))

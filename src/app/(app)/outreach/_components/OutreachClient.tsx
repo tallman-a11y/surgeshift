@@ -59,7 +59,7 @@ function whenLabel(iso: string | null): string {
 }
 
 export default function OutreachClient({
-  brand, gmailAccount, gmailError, sendAs, missing, counts, drafts, flight, notice,
+  brand, gmailAccount, gmailError, sendAs, missing, counts, drafts, flight, notice, isOwner = true,
 }: {
   brand: OutreachSetup | null
   gmailAccount: string | null
@@ -70,6 +70,8 @@ export default function OutreachClient({
   drafts: DraftCard[]
   flight: FlightRow[]
   notice: string | null
+  /** Members approve drafts; only the owner connects the mailbox. */
+  isOwner?: boolean
 }) {
   const router = useRouter()
   const [form, setForm] = useState({
@@ -177,7 +179,7 @@ export default function OutreachClient({
           ) : (
             <span style={{ color: 'var(--color-text-muted)' }}>No mailbox connected.</span>
           )}
-          <a href="/api/auth/gmail" className="btn-ghost text-xs py-1.5 px-3">{gmailAccount ? 'Reconnect Gmail' : 'Connect Gmail'}</a>
+          {isOwner && <a href="/api/auth/gmail" className="btn-ghost text-xs py-1.5 px-3">{gmailAccount ? 'Reconnect Gmail' : 'Connect Gmail'}</a>}
         </div>
 
         <div className="grid sm:grid-cols-2 gap-3">

@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
+import { getWorkspace } from '@/lib/workspace'
 import { redirect } from 'next/navigation'
 import { selectPicks, type BrandForPicks } from '@/lib/picks'
 import { decodeEntities } from '@/lib/utils'
@@ -13,13 +14,14 @@ export const dynamic = 'force-dynamic'
  */
 export default async function PicksPage() {
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/login?next=/picks')
+  const ws = await getWorkspace(supabase)
+  if (!ws) redirect('/login?next=/picks')
+  const { ownerId } = ws
 
   const { data: brands } = await supabase
     .from('brands')
     .select('id, name, user_id, subreddits, max_posts_per_day, subreddit_cooldown_days, outreach_queries')
-    .eq('user_id', user.id)
+    .eq('user_id', ownerId)
     .eq('active', true)
     .order('created_at')
 

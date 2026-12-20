@@ -54,13 +54,16 @@ export default function BrandForm({ brand }: { brand?: Brand }) {
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) { setError('Not authenticated'); setSaving(false); return }
 
-    const payload = { name, tagline, description, url, keywords, subreddits, voice_notes: voiceNotes, disclosure_line: disclosureLine, active, user_id: user.id }
+    const payload = { name, tagline, description, url, keywords, subreddits, voice_notes: voiceNotes, disclosure_line: disclosureLine, active }
 
     if (brand) {
+      // Editing never moves a brand: it stays in the workspace it belongs to, whoever edits it.
       const { error: err } = await supabase.from('brands').update(payload).eq('id', brand.id)
       if (err) { setError(err.message); setSaving(false); return }
     } else {
-      const { error: err } = await supabase.from('brands').insert(payload)
+      // A new brand belongs to the workspace owner — the member's owner, or the signed-in owner themselves.
+      const { data: owner } = await supabase.rpc('workspace_owner')
+      const { error: err } = await supabase.from('brands').insert({ ...payload, user_id: (owner as string | null) ?? user.id })
       if (err) { setError(err.message); setSaving(false); return }
     }
 

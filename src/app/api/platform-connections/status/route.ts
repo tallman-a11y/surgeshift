@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { getWorkspace } from '@/lib/workspace'
 import { getValidToken, TokenRefreshError, type PlatformConnection } from '@/lib/platform-tokens'
 
 export const dynamic = 'force-dynamic'
@@ -12,8 +13,9 @@ export const dynamic = 'force-dynamic'
  */
 export async function GET(req: NextRequest) {
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const ws = await getWorkspace(supabase)
+  if (!ws) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const { ownerId } = ws
 
   const platform = req.nextUrl.searchParams.get('platform')
   if (platform !== 'reddit' && platform !== 'youtube') {
@@ -23,7 +25,7 @@ export async function GET(req: NextRequest) {
   const { data: conn } = await supabase
     .from('platform_connections')
     .select('*')
-    .eq('user_id', user.id)
+    .eq('user_id', ownerId)
     .eq('platform', platform)
     .maybeSingle()
 

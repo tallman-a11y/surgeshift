@@ -4,9 +4,11 @@ import { useState, useCallback, useEffect, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { ExternalLink, Copy, CheckCheck, Send, TrendingUp, FileText, BarChart2 } from 'lucide-react'
 import ShiftBar, { type ShiftState } from '@/components/shift/ShiftBar'
-import ShiftConversation, { type Message, type ToolEvent } from '@/components/shift/ShiftConversation'
+import ShiftConversation, { type Message, type ToolEvent, type QuickReplyChip } from '@/components/shift/ShiftConversation'
+import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { cn } from '@/lib/utils'
+import { stepView, afterReply, PAUSE_TEXT, MEMBER_PROMPTS, type WalkthroughContext } from '@/lib/walkthrough'
 
 type PendingCounts = Record<string, number>
 
@@ -34,6 +36,83 @@ export default function ShiftIntelligencePage() {
   const [panelContent, setPanelContent] = useState<PanelContent>(null)
   const [generatedContent, setGeneratedContent] = useState<{ type: string; text: string } | null>(null)
   const abortRef = useRef<AbortController | null>(null)
+  const router = useRouter()
+
+  // Member walkthrough (Angela, Maureen): Shift greets them by name on first sign-in and walks
+  // them through one step at a time. Owners get { member: false } and see exactly what they did.
+  const [isMember, setIsMember] = useState(false)
+  const [walk, setWalk] = useState<{ step: number; ctx: WalkthroughContext } | null>(null)
+  const [tourOpen, setTourOpen] = useState(false)
+  const [walkMsgId, setWalkMsgId] = useState<string | null>(null)
+
+  const shiftSays = useCallback((content: string) => {
+    const id = crypto.randomUUID()
+    setMessages(prev => [...prev, { id, role: 'assistant', content, timestamp: new Date() }])
+    return id
+  }, [])
+  const personSays = useCallback((content: string) => {
+    setMessages(prev => [...prev, { id: crypto.randomUUID(), role: 'user', content, timestamp: new Date() }])
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    fetch('/api/walkthrough')
+      .then(r => (r.ok ? r.json() : null))
+      .then((d: { member?: boolean; step?: number; done?: boolean; ctx?: WalkthroughContext } | null) => {
+        if (cancelled || !d?.member || !d.ctx) return
+        setIsMember(true)
+        if (d.done) return
+        const step = d.step ?? 0
+        setWalk({ step, ctx: d.ctx })
+        setTourOpen(true)
+        setWalkMsgId(shiftSays(stepView(step, d.ctx, step > 0).text))
+      })
+      .catch(() => {})
+    return () => { cancelled = true }
+  }, [shiftSays])
+
+  const saveWalk = useCallback((step: number, done: boolean) =>
+    fetch('/api/walkthrough', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ step, done }),
+    }).catch(() => {}), [])
+
+  async function handleQuickReply(key: string) {
+    if (!walk) return
+    if (key === 'continue') {
+      personSays('Continue the tour')
+      setWalkMsgId(shiftSays(stepView(walk.step, walk.ctx).text))
+      return
+    }
+    const reply = stepView(walk.step, walk.ctx).replies[Number(key.slice(1))]
+    if (!reply) return
+    personSays(reply.label)
+    const next = afterReply(walk.step, reply.action)
+    const saving = saveWalk(next.step, next.done)
+    setWalk({ ...walk, step: next.step })
+    if (reply.action === 'later') {
+      shiftSays(PAUSE_TEXT(walk.ctx))
+      setWalkMsgId(null)
+    } else if (reply.action === 'done') {
+      setTourOpen(false)
+      setWalkMsgId(null)
+      if (!reply.href) shiftSays(`Anytime, ${walk.ctx.firstName}. I'm right here whenever you need me.`)
+    } else {
+      setWalkMsgId(shiftSays(stepView(next.step, walk.ctx).text))
+    }
+    if (reply.href) {
+      await saving
+      router.push(reply.href)
+    }
+  }
+
+  const lastMessageId = messages.at(-1)?.id
+  const quickReplies: QuickReplyChip[] = !tourOpen || !walk
+    ? []
+    : walkMsgId && lastMessageId === walkMsgId
+      ? stepView(walk.step, walk.ctx).replies.map((r, i) => ({ key: `r${i}`, label: r.label }))
+      : [{ key: 'continue', label: 'Continue the tour' }]
 
   // Load pending counts on mount
   useEffect(() => {
@@ -85,7 +164,10 @@ export default function ShiftIntelligencePage() {
     setToolEvents([])
     setShiftState('thinking')
 
-    const clientMessages = newMessages.map(m => ({ role: m.role, content: m.content }))
+    // The conversation sent to Shift starts at the person's first message; a walkthrough
+    // greeting before it is Shift's own scripted turn.
+    const firstUser = newMessages.findIndex(m => m.role === 'user')
+    const clientMessages = newMessages.slice(Math.max(firstUser, 0)).map(m => ({ role: m.role, content: m.content }))
 
     abortRef.current = new AbortController()
 
@@ -238,7 +320,9 @@ export default function ShiftIntelligencePage() {
           toolEvents={toolEvents}
           isStreaming={isStreaming}
           onSend={sendMessage}
-          suggestedPrompts={SUGGESTED_PROMPTS}
+          suggestedPrompts={isMember ? MEMBER_PROMPTS : SUGGESTED_PROMPTS}
+          quickReplies={quickReplies}
+          onQuickReply={handleQuickReply}
         />
       </div>
 

@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
+import { getWorkspace } from '@/lib/workspace'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { Plus, Globe, Tag } from 'lucide-react'
@@ -7,13 +8,14 @@ export const metadata = { title: 'Brands — SurgeShift' }
 
 export default async function BrandsPage() {
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/login')
+  const ws = await getWorkspace(supabase)
+  if (!ws) redirect('/login')
+  const { ownerId } = ws
 
   const { data: brands } = await supabase
     .from('brands')
     .select('*')
-    .eq('user_id', user.id)
+    .eq('user_id', ownerId)
     .order('created_at')
 
   return (

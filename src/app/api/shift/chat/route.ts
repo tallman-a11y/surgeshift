@@ -12,6 +12,8 @@ import { SupabaseMemoryStore } from '@/lib/supabase-memory-store'
 import { createServiceClient } from '@/lib/supabase/service'
 import { surgeShiftPersona } from '@/lib/shift-brain'
 import { recordSignal } from '@/lib/learning'
+import { getWorkspace, actorName } from '@/lib/workspace'
+import { postReply } from '@/lib/post-reply'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -156,7 +158,10 @@ function getToolLabel(name: string): string {
   return labels[name] ?? 'Working...'
 }
 
-function buildSystemPrompt(brands: BrandRow[], pendingCounts: Record<string, number>): string {
+/** Set when a workspace member (not the owner) is the one talking to Shift. */
+type Viewer = { firstName: string; ownerName: string } | null
+
+function buildSystemPrompt(brands: BrandRow[], pendingCounts: Record<string, number>, viewer: Viewer = null): string {
   const brandContext = brands.length === 0
     ? 'The user has no brands yet. Your first priority is to help them create their first brand through conversation — ask what their product does, who it\'s for, and get the website URL. Then suggest keywords and subreddits automatically based on the description.'
     : brands.map(b => {
@@ -168,7 +173,7 @@ function buildSystemPrompt(brands: BrandRow[], pendingCounts: Record<string, num
 
 You are not a passive assistant. You are a proactive marketing intelligence that discovers opportunities, drafts human-sounding replies, surfaces insights, and acts on behalf of the brands in your care. The user's only job is to make decisions. You handle everything else.
 
-## User's brands
+${viewer ? memberContext(viewer) : ''}## ${viewer ? `${viewer.ownerName}'s brands` : "User's brands"}
 ${brandContext}
 
 ## Core behavior
@@ -193,14 +198,31 @@ ${brandContext}
 Knowledgeable, direct, confident. You're the most advanced marketing intelligence in the world. Act like it — but speak like a trusted colleague, not a product.`
 }
 
+function memberContext({ firstName, ownerName }: { firstName: string; ownerName: string }): string {
+  return `## Who you're talking with
+You're talking with **${firstName}**, a full-access member of ${ownerName}'s SurgeShift workspace. Call them ${firstName}. The brands below are ${ownerName}'s; ${firstName} reviews the replies you drafted and decides which ones go out.
+- ${firstName} isn't a marketer. Explain things in plain, warm words, one idea at a time, and always end with the one thing to do next.
+- **Anything ${firstName} approves posts publicly under ${ownerName}'s accounts.** Before you post anything, show the exact reply and get a clear yes for that specific reply. Never post on a vague "sure" or "do them all".
+- YouTube replies post straight from SurgeShift. Reddit replies are copy-and-paste for now: tap Copy, then Open Thread, paste it as a comment on Reddit, then tap "I posted it". Approving a YouTube reply is the Post Reply button.
+- When a reply isn't right, they can edit it before approving, or dismiss it with a short reason. Both teach Shift ${ownerName}'s voice and what to stop surfacing.
+- Connecting or disconnecting ${ownerName}'s Reddit, YouTube or Gmail accounts stays with ${ownerName}.
+- If ${firstName} mentions a bug, an idea, or anything that would make SurgeShift better, thank them and take it seriously — telling you is all they need to do.
+
+`
+}
+
 type SupabaseClient = Awaited<ReturnType<typeof createClient>>
+
+/** Who is acting (the signed-in person); `userId` below is the workspace owner, whose data it is. */
+type Actor = { id: string; name: string }
 
 async function executeTool(
   toolName: string,
   toolInput: Record<string, unknown>,
   supabase: SupabaseClient,
   userId: string,
-  brands: BrandRow[]
+  brands: BrandRow[],
+  actor: Actor = { id: userId, name: '' }
 ): Promise<string> {
   switch (toolName) {
     case 'get_brands': {
@@ -274,112 +296,21 @@ async function executeTool(
 
     case 'post_reply': {
       const { opportunity_id, reply_text } = toolInput as { opportunity_id: string; reply_text: string }
-
-      const { data: opp } = await supabase
-        .from('opportunities')
-        .select('id, platform, thread_url')
-        .eq('id', opportunity_id)
-        .single()
-      if (!opp) return 'Opportunity not found.'
-
-      const { data: conn } = await supabase
-        .from('platform_connections')
-        .select('*')
-        .eq('user_id', userId)
-        .eq('platform', opp.platform)
-        .single()
-      if (!conn) return `No ${opp.platform} account connected. Tell the user to connect their account in Settings.`
-
-      // Check token expiry and refresh if needed
-      let token = conn.access_token as string
-      const expired = conn.expires_at && new Date(conn.expires_at as string).getTime() < Date.now() + 60_000
-      if (expired) {
-        if (opp.platform === 'youtube') {
-          const res = await fetch('https://oauth2.googleapis.com/token', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-            body: new URLSearchParams({
-              grant_type: 'refresh_token',
-              refresh_token: conn.refresh_token as string,
-              client_id: process.env.GOOGLE_CLIENT_ID!,
-              client_secret: process.env.GOOGLE_CLIENT_SECRET!,
-            }),
-          })
-          const data = await res.json() as { access_token?: string }
-          if (data.access_token) {
-            token = data.access_token
-            await supabase.from('platform_connections').update({
-              access_token: token,
-              expires_at: new Date(Date.now() + 3600_000).toISOString(),
-            }).eq('id', conn.id)
-          }
-        } else if (opp.platform === 'reddit') {
-          const res = await fetch('https://www.reddit.com/api/v1/access_token', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/x-www-form-urlencoded',
-              'Authorization': `Basic ${Buffer.from(`${process.env.REDDIT_CLIENT_ID}:${process.env.REDDIT_CLIENT_SECRET}`).toString('base64')}`,
-              'User-Agent': 'SurgeShift/1.0',
-            },
-            body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: conn.refresh_token as string }),
-          })
-          const data = await res.json() as { access_token?: string }
-          if (data.access_token) {
-            token = data.access_token
-            await supabase.from('platform_connections').update({
-              access_token: token,
-              expires_at: new Date(Date.now() + 3600_000).toISOString(),
-            }).eq('id', conn.id)
-          }
-        }
+      // Same path as the Post button: posting governor, attribution tag, owner's connection,
+      // approved_by, learning signal. This used to be a private copy that skipped the governor.
+      const result = await postReply(supabase, {
+        opportunityId: opportunity_id,
+        replyText: reply_text,
+        ownerId: userId,
+        actorId: actor.id,
+        actorName: actor.name,
+      })
+      if (result.ok) {
+        return `Reply posted on ${result.platform} and marked as posted.${result.permalink ? ` Link: ${result.permalink}` : ''}`
       }
-
-      let postOk = false
-      let postError = ''
-
-      if (opp.platform === 'reddit') {
-        const postId = (opp.thread_url as string).match(/reddit\.com\/r\/[^/]+\/comments\/([a-z0-9]+)/i)?.[1]
-        if (!postId) return 'Could not extract Reddit post ID.'
-        const res = await fetch('https://oauth.reddit.com/api/comment', {
-          method: 'POST',
-          headers: {
-            'Authorization': `Bearer ${token}`,
-            'Content-Type': 'application/x-www-form-urlencoded',
-            'User-Agent': 'SurgeShift/1.0',
-          },
-          body: new URLSearchParams({ thing_id: `t3_${postId}`, text: reply_text }),
-        })
-        const data = await res.json() as { json?: { errors?: string[][] } }
-        const errors = data.json?.errors ?? []
-        postOk = res.ok && errors.length === 0
-        postError = errors[0]?.join(' ') ?? `HTTP ${res.status}`
-      } else if (opp.platform === 'youtube') {
-        const videoId = (opp.thread_url as string).match(/[?&]v=([^&]+)/)?.[1]
-        const commentId = (opp.thread_url as string).match(/[?&]lc=([^&]+)/)?.[1]
-        if (!videoId) return 'Could not extract YouTube video ID.'
-        const endpoint = commentId
-          ? 'https://www.googleapis.com/youtube/v3/comments?part=snippet'
-          : 'https://www.googleapis.com/youtube/v3/commentThreads?part=snippet'
-        const body = commentId
-          ? { snippet: { parentId: commentId, textOriginal: reply_text } }
-          : { snippet: { videoId, topLevelComment: { snippet: { textOriginal: reply_text } } } }
-        const res = await fetch(endpoint, {
-          method: 'POST',
-          headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify(body),
-        })
-        postOk = res.ok
-        if (!res.ok) {
-          const e = await res.json() as { error?: { message?: string } }
-          postError = e.error?.message ?? `HTTP ${res.status}`
-        }
-      }
-
-      if (postOk) {
-        await supabase.from('opportunities').update({ status: 'posted', posted_at: new Date().toISOString() }).eq('id', opportunity_id)
-        return 'Reply posted successfully and marked as posted.'
-      }
-      return `Failed to post: ${postError}`
+      if (result.status === 409 && result.policy) return `Not posted — the posting safety check blocked it: ${result.error}`
+      if (/Connect the/.test(result.error)) return `${result.error} Tell the user the account needs connecting in Settings.`
+      return `Failed to post: ${result.error}`
     }
 
     case 'create_brand': {
@@ -522,7 +453,7 @@ Task: ${instruction}`,
 
       await supabase
         .from('opportunities')
-        .update({ status: 'dismissed', dismiss_reason: reason?.slice(0, 500) ?? null })
+        .update({ status: 'dismissed', dismiss_reason: reason?.slice(0, 500) ?? null, dismissed_by: actor.id })
         .eq('id', opportunity_id)
 
       // Keep the judgement — a rejection is the clearest signal an operator gives.
@@ -536,7 +467,7 @@ Task: ${instruction}`,
           threadContext: `${d.title ?? ''}\n\n${d.body ?? ''}`.trim(),
           draftedReply: d.drafted_reply ?? '',
           reason: reason ?? null,
-          metadata: { opportunity_id: d.id, platform: d.platform, subreddit: d.subreddit, score: d.score },
+          metadata: { opportunity_id: d.id, platform: d.platform, subreddit: d.subreddit, score: d.score, actor_id: actor.id, actor_name: actor.name },
         })
       }
       return 'Opportunity dismissed.'
@@ -549,8 +480,11 @@ Task: ${instruction}`,
 
 export async function POST(req: NextRequest) {
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return new Response('Unauthorized', { status: 401 })
+  const ws = await getWorkspace(supabase)
+  if (!ws) return new Response('Unauthorized', { status: 401 })
+  // Data is the workspace owner's; memory and "who did it" stay the signed-in person's.
+  const { user, ownerId } = ws
+  const viewer: Viewer = ws.member ? { firstName: ws.member.firstName || 'there', ownerName: ws.member.ownerName } : null
 
   const { messages } = await req.json() as { messages: ClientMessage[] }
 
@@ -558,7 +492,7 @@ export async function POST(req: NextRequest) {
   const { data: brands } = await supabase
     .from('brands')
     .select('*')
-    .eq('user_id', user.id)
+    .eq('user_id', ownerId)
     .order('created_at', { ascending: true })
 
   const brandList = (brands ?? []) as BrandRow[]
@@ -585,7 +519,7 @@ export async function POST(req: NextRequest) {
     threshold: 0.25,
   })
   const memoryBlock = formatMemoriesForPrompt(memories, surgeShiftPersona.domain)
-  const systemPrompt = buildSystemPrompt(brandList, pendingCounts) + (memoryBlock ? `\n\n${memoryBlock}` : '')
+  const systemPrompt = buildSystemPrompt(brandList, pendingCounts, viewer) + (memoryBlock ? `\n\n${memoryBlock}` : '')
 
   // Convert client messages to Anthropic format
   const claudeMessages: Anthropic.MessageParam[] = messages.map(m => ({
@@ -647,8 +581,9 @@ export async function POST(req: NextRequest) {
               toolUse.name,
               toolUse.input as Record<string, unknown>,
               supabase,
-              user.id,
-              brandList
+              ownerId,
+              brandList,
+              { id: user.id, name: actorName(ws) }
             )
 
             send({ type: 'tool_done', name: toolUse.name })

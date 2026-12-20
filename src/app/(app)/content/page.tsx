@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
+import { getWorkspace } from '@/lib/workspace'
 import { redirect } from 'next/navigation'
 import ContentClient from './_components/ContentClient'
 
@@ -7,13 +8,14 @@ export const dynamic = 'force-dynamic'
 
 export default async function ContentPage() {
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/login')
+  const ws = await getWorkspace(supabase)
+  if (!ws) redirect('/login')
+  const { ownerId } = ws
 
   const { data: brands } = await supabase
     .from('brands')
     .select('id, name')
-    .eq('user_id', user.id)
+    .eq('user_id', ownerId)
     .eq('active', true)
     .order('created_at')
 

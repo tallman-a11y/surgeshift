@@ -1,13 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { getWorkspace } from '@/lib/workspace'
 
 export const dynamic = 'force-dynamic'
 
 /** Sender name, sending address, mailing address, daily number, walkthrough link — per brand. */
 export async function POST(req: NextRequest) {
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const ws = await getWorkspace(supabase)
+  if (!ws) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const { ownerId } = ws
 
   const b = await req.json().catch(() => ({})) as {
     brandId?: string
@@ -31,7 +33,7 @@ export async function POST(req: NextRequest) {
   }
 
   // brands is the user's own table (RLS owner write), so the session client is right here.
-  const { error, data } = await supabase.from('brands').update(patch).eq('id', b.brandId).eq('user_id', user.id).select('id')
+  const { error, data } = await supabase.from('brands').update(patch).eq('id', b.brandId).eq('user_id', ownerId).select('id')
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   if (!data?.length) return NextResponse.json({ error: 'Brand not found' }, { status: 404 })
   return NextResponse.json({ ok: true })

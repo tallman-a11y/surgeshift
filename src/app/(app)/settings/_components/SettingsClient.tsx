@@ -17,6 +17,9 @@ type Props = {
   youtubeConnected: boolean
   redditUsername: string | null
   youtubeUsername: string | null
+  // Members act on the owner's connected accounts but never connect or disconnect them.
+  isOwner: boolean
+  ownerName: string
 }
 
 // Derived once from the OAuth redirect params; the effect below only cleans the URL.
@@ -30,11 +33,13 @@ function bannerFromParams(params: { get(name: string): string | null }): Banner 
   if (error === 'reddit_state' || error === 'youtube_state') return { type: 'error', msg: 'OAuth state mismatch — try again.' }
   if (error === 'reddit_token') return { type: 'error', msg: 'Failed to get Reddit token — check your app credentials.' }
   if (error === 'youtube_token') return { type: 'error', msg: 'Failed to get YouTube token — check your app credentials.' }
+  if (error === 'owner_only') return { type: 'error', msg: 'Only the workspace owner can connect or disconnect posting accounts.' }
   return null
 }
 
 export default function SettingsClient({
   email, userId, integrations, redditConnected, youtubeConnected, redditUsername, youtubeUsername,
+  isOwner, ownerName,
 }: Props) {
   const searchParams = useSearchParams()
   const router = useRouter()
@@ -160,7 +165,9 @@ export default function SettingsClient({
           <h2 className="font-semibold" style={{ color: 'var(--color-text)' }}>Posting Accounts</h2>
         </div>
         <p className="text-xs mb-4 ml-11" style={{ color: 'var(--color-text-dim)' }}>
-          Connect accounts to post replies directly from SurgeShift without leaving the app.
+          {isOwner
+            ? 'Connect accounts to post replies directly from SurgeShift without leaving the app.'
+            : `Replies you approve post through ${ownerName}'s accounts below. ${ownerName} manages these connections.`}
         </p>
         <div className="space-y-1">
           {postingConnections.map((item, i) => {
@@ -196,7 +203,7 @@ export default function SettingsClient({
                     )}
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
+                {isOwner && <div className="flex items-center gap-2">
                   {status?.state === 'dead' && (
                     <a
                       href={item.connectHref}
@@ -228,7 +235,7 @@ export default function SettingsClient({
                       Connect
                     </a>
                   )}
-                </div>
+                </div>}
               </div>
             )
           })}

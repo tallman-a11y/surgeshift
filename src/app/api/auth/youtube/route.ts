@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { isWorkspaceMember } from '@/lib/workspace'
 import { cookies } from 'next/headers'
 
 export async function GET() {
@@ -7,6 +8,8 @@ export async function GET() {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.redirect(`${appUrl}/login`)
+  // Posting accounts belong to the workspace owner. Members post through them but never connect or replace them.
+  if (await isWorkspaceMember(supabase, user.id)) return NextResponse.redirect(`${appUrl}/settings?error=owner_only`)
 
   const state = crypto.randomUUID()
   const cookieStore = await cookies()

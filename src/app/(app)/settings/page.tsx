@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
+import { getWorkspace, ownerLabel } from '@/lib/workspace'
 import { redirect } from 'next/navigation'
 import SettingsClient from './_components/SettingsClient'
 
@@ -6,13 +7,14 @@ export const metadata = { title: 'Settings — SurgeShift' }
 
 export default async function SettingsPage() {
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/login')
+  const ws = await getWorkspace(supabase)
+  if (!ws) redirect('/login')
+  const { user, ownerId } = ws
 
   const { data: connections } = await supabase
     .from('platform_connections')
     .select('platform, username')
-    .eq('user_id', user.id)
+    .eq('user_id', ownerId)
 
   const connectionMap = Object.fromEntries((connections ?? []).map(c => [c.platform, c.username as string | null]))
 
@@ -32,6 +34,8 @@ export default async function SettingsPage() {
       youtubeUsername={connectionMap['youtube'] ?? null}
       redditConnected={'reddit' in connectionMap}
       youtubeConnected={'youtube' in connectionMap}
+      isOwner={ws.isOwner}
+      ownerName={ownerLabel(ws)}
     />
   )
 }

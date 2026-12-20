@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { getWorkspace, actorName } from '@/lib/workspace'
 import { recordSignal } from '@/lib/learning'
 
 export const dynamic = 'force-dynamic'
@@ -13,8 +14,9 @@ export const dynamic = 'force-dynamic'
  */
 export async function POST(req: NextRequest) {
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const ws = await getWorkspace(supabase)
+  if (!ws) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const { user, ownerId } = ws
 
   const { opportunityId, reason } = await req.json() as { opportunityId?: string; reason?: string }
   if (!opportunityId) return NextResponse.json({ error: 'opportunityId required' }, { status: 400 })
@@ -33,12 +35,12 @@ export async function POST(req: NextRequest) {
 
   const { error } = await supabase
     .from('opportunities')
-    .update({ status: 'dismissed', dismiss_reason: reason?.slice(0, 500) ?? null })
+    .update({ status: 'dismissed', dismiss_reason: reason?.slice(0, 500) ?? null, dismissed_by: user.id })
     .eq('id', opportunityId)
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
   await recordSignal(supabase, 'reject', {
-    userId: user.id,
+    userId: ownerId,
     threadContext: `${o.title ?? ''}\n\n${o.body ?? ''}`.trim(),
     draftedReply: o.drafted_reply ?? '',
     reason: reason ?? null,
@@ -47,6 +49,8 @@ export async function POST(req: NextRequest) {
       platform: o.platform,
       subreddit: o.subreddit,
       score: o.score,
+      actor_id: user.id,
+      actor_name: actorName(ws),
     },
   })
 

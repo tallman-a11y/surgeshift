@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { getWorkspace, actorName } from '@/lib/workspace'
 import { recordPostOutcome } from '@/lib/learning'
 import { buildTrackedReply, type BrandForTracking, type OpportunityForTracking } from '@/lib/tracked-reply'
 
@@ -13,8 +14,9 @@ export const dynamic = 'force-dynamic'
  */
 export async function POST(req: NextRequest) {
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const ws = await getWorkspace(supabase)
+  if (!ws) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const { user, ownerId } = ws
 
   const { opportunityId, replyText } = await req.json() as { opportunityId?: string; replyText?: string }
   if (!opportunityId) return NextResponse.json({ error: 'opportunityId required' }, { status: 400 })
@@ -31,7 +33,7 @@ export async function POST(req: NextRequest) {
     .from('brands')
     .select('id, name, url')
     .eq('id', o.brand_id)
-    .eq('user_id', user.id)
+    .eq('user_id', ownerId)
     .single()
   if (!brand) return NextResponse.json({ error: 'Brand not found' }, { status: 404 })
   if (o.status === 'posted') return NextResponse.json({ ok: true, already: true })
@@ -45,15 +47,16 @@ export async function POST(req: NextRequest) {
     status: 'posted',
     posted_at: new Date().toISOString(),
     posted_reply_text: tracked.text,
+    approved_by: user.id,
   }).eq('id', o.id)
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
   const signal = await recordPostOutcome(supabase, {
-    userId: user.id,
+    userId: ownerId,
     threadContext: `${o.title ?? ''}\n\n${o.body ?? ''}`.trim(),
     draftedReply: o.drafted_reply,
     postedReply: source,
-    metadata: { opportunity_id: o.id, platform: o.platform, subreddit: o.subreddit, tracked_code: tracked.code, manual: true },
+    metadata: { opportunity_id: o.id, platform: o.platform, subreddit: o.subreddit, tracked_code: tracked.code, manual: true, actor_id: user.id, actor_name: actorName(ws) },
   })
 
   return NextResponse.json({ ok: true, signal })

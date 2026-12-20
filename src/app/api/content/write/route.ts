@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
 import { createClient } from '@/lib/supabase/server'
+import { getWorkspace } from '@/lib/workspace'
 
 export const runtime = 'nodejs'
 export const maxDuration = 120
@@ -24,8 +25,9 @@ const FORMATS: Record<string, string> = {
  */
 export async function POST(req: NextRequest) {
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const ws = await getWorkspace(supabase)
+  if (!ws) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const { ownerId } = ws
 
   const { themeId, contentType = 'blog_post' } = await req.json() as { themeId?: string; contentType?: string }
   if (!themeId) return NextResponse.json({ error: 'themeId required' }, { status: 400 })
@@ -34,7 +36,7 @@ export async function POST(req: NextRequest) {
     .from('content_themes')
     .select('id, brand_id, label, summary, example_questions, question_count')
     .eq('id', themeId)
-    .eq('user_id', user.id)
+    .eq('user_id', ownerId)
     .maybeSingle()
   if (!theme) return NextResponse.json({ error: 'Theme not found' }, { status: 404 })
 
@@ -92,7 +94,7 @@ Return ONLY the markdown, starting with a "# " title.`,
     .from('content_pieces')
     .insert({
       brand_id: t.brand_id,
-      user_id: user.id,
+      user_id: ownerId,
       content_type: contentType,
       title,
       body,

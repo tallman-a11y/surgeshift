@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
+import { getWorkspace } from '@/lib/workspace'
 import { redirect } from 'next/navigation'
 import DashboardClient from './_components/DashboardClient'
 
@@ -6,14 +7,15 @@ export const metadata = { title: 'Dashboard — SurgeShift' }
 
 export default async function DashboardPage() {
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/login')
+  const ws = await getWorkspace(supabase)
+  if (!ws) redirect('/login')
+  const { ownerId } = ws
 
   // Load brands
   const { data: brands } = await supabase
     .from('brands')
     .select('*')
-    .eq('user_id', user.id)
+    .eq('user_id', ownerId)
     .eq('active', true)
     .order('created_at')
 
@@ -40,7 +42,7 @@ export default async function DashboardPage() {
   const { data: lastScan } = await supabase
     .from('scan_runs')
     .select('ran_at, opportunities_found')
-    .eq('user_id', user.id)
+    .eq('user_id', ownerId)
     .order('ran_at', { ascending: false })
     .limit(1)
     .maybeSingle()

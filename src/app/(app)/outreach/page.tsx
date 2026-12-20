@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
+import { getWorkspace } from '@/lib/workspace'
 import { createServiceClient } from '@/lib/supabase/service'
 import { redirect } from 'next/navigation'
 import { getValidToken, type PlatformConnection } from '@/lib/platform-tokens'
@@ -15,25 +16,27 @@ const NOTICE: Record<string, string> = {
   state: 'That Google sign-in expired. Try Connect Gmail again.',
   token: 'Google didn’t hand back access. Try Connect Gmail again.',
   scope: 'Google connected without permission to send. Try again and leave both boxes ticked.',
+  owner_only: 'Only the workspace owner can connect the mailbox.',
 }
 
 export default async function OutreachPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/login?next=/outreach')
+  const ws = await getWorkspace(supabase)
+  if (!ws) redirect('/login?next=/outreach')
+  const { ownerId } = ws
 
   const { data: brandRows } = await supabase
     .from('brands')
     .select('id, name, sender_name, sender_email, mailing_address, outreach_daily_new, outreach_video_url, outreach_queries')
-    .eq('user_id', user.id)
+    .eq('user_id', ownerId)
     .not('outreach_queries', 'is', null)
     .order('created_at')
   const brand = brandRows?.[0] as (OutreachSetup & { outreach_queries: string[] }) | undefined
 
   const admin = createServiceClient()
   const { data: conn } = await admin
-    .from('platform_connections').select('*').eq('user_id', user.id).eq('platform', 'gmail').maybeSingle()
+    .from('platform_connections').select('*').eq('user_id', ownerId).eq('platform', 'gmail').maybeSingle()
 
   // The addresses this mailbox may send as (aliases on the brand's domain included).
   let sendAs: string[] = []
@@ -95,6 +98,7 @@ export default async function OutreachPage({ searchParams }: { searchParams: Pro
       drafts={drafts}
       flight={flight}
       notice={notice}
+      isOwner={ws.isOwner}
     />
   )
 }

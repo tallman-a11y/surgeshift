@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { getWorkspace } from '@/lib/workspace'
 import { buildTrackedReply, type OpportunityForTracking, type BrandForTracking } from '@/lib/tracked-reply'
 
 export const dynamic = 'force-dynamic'
@@ -10,8 +11,9 @@ export const dynamic = 'force-dynamic'
  */
 export async function POST(req: NextRequest) {
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const ws = await getWorkspace(supabase)
+  if (!ws) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const { ownerId } = ws
 
   const { opportunityId, replyText } = await req.json() as { opportunityId?: string; replyText?: string }
   if (!opportunityId) return NextResponse.json({ error: 'opportunityId required' }, { status: 400 })
@@ -27,7 +29,7 @@ export async function POST(req: NextRequest) {
     .from('brands')
     .select('id, name, url')
     .eq('id', (opp as OpportunityForTracking).brand_id)
-    .eq('user_id', user.id)
+    .eq('user_id', ownerId)
     .single()
   if (!brand) return NextResponse.json({ error: 'Brand not found' }, { status: 404 })
 

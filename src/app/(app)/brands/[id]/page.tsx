@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
+import { getWorkspace } from '@/lib/workspace'
 import { redirect, notFound } from 'next/navigation'
 import BrandForm from '../_components/BrandForm'
 
@@ -7,14 +8,15 @@ export const metadata = { title: 'Edit Brand — SurgeShift' }
 export default async function EditBrandPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/login')
+  const ws = await getWorkspace(supabase)
+  if (!ws) redirect('/login')
+  const { ownerId } = ws
 
   const { data: brand } = await supabase
     .from('brands')
     .select('*')
     .eq('id', id)
-    .eq('user_id', user.id)
+    .eq('user_id', ownerId)
     .single()
 
   if (!brand) notFound()

@@ -18,6 +18,9 @@ export type Message = {
   timestamp: Date
 }
 
+/** A tap-to-answer reply under Shift's latest message (the member walkthrough uses these). */
+export type QuickReplyChip = { key: string; label: string }
+
 type Props = {
   messages: Message[]
   streamingText: string
@@ -26,6 +29,8 @@ type Props = {
   onSend: (text: string) => void
   suggestedPrompts?: string[]
   placeholder?: string
+  quickReplies?: QuickReplyChip[]
+  onQuickReply?: (key: string) => void
 }
 
 const TOOL_LABELS: Record<string, string> = {
@@ -171,6 +176,8 @@ export default function ShiftConversation({
   onSend,
   suggestedPrompts = [],
   placeholder = 'Ask Shift anything about your marketing...',
+  quickReplies = [],
+  onQuickReply,
 }: Props) {
   const bottomRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
@@ -178,7 +185,7 @@ export default function ShiftConversation({
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [messages, streamingText, toolEvents])
+  }, [messages, streamingText, toolEvents, quickReplies.length])
 
   const handleSend = useCallback(() => {
     const text = input.trim()
@@ -248,6 +255,23 @@ export default function ShiftConversation({
 
         {isStreaming && (
           <StreamingBubble text={streamingText} toolEvents={toolEvents} />
+        )}
+
+        {!isStreaming && quickReplies.length > 0 && onQuickReply && (
+          <div className="flex flex-wrap gap-2 mb-5 pl-9" data-testid="shift-quick-replies">
+            {quickReplies.map(r => (
+              <button
+                key={r.key}
+                type="button"
+                onClick={() => onQuickReply(r.key)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-sm text-left transition-all group"
+                style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border-bright)', color: 'var(--color-text)' }}
+              >
+                <ChevronRight size={13} className="shrink-0 group-hover:translate-x-0.5 transition-transform" style={{ color: 'var(--color-accent)' }} />
+                {r.label}
+              </button>
+            ))}
+          </div>
         )}
 
         <div ref={bottomRef} />
