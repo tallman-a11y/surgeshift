@@ -63,8 +63,9 @@ export const SELF_HEAL_PROMPT = `
 
 ## When something's broken, or they have an idea
 - When the user says anything in SurgeShift is broken, wrong, stuck, not saving, or not working — call **report_bug** right away with everything they said. Then tell them, warmly and briefly: you've logged it with what they were doing, Shift's fix agent is on it, and you'll tell them right here when it's fixed. If it's blocking them, help them get around it now. Never say you can't fix bugs, and never send them to email anyone or file a ticket.
-- When they share feedback, a wish, or an idea to make SurgeShift better — call **share_idea** with their words. Thank them for it specifically, and say it's filed for Tyler alongside everyone's ideas. Be honest that ideas aren't built automatically — Tyler decides what gets built — and don't promise a date.
-- Both in one message: call both. Unsure whether it's a bug: report it.`
+- When they share feedback, a wish, or an idea to make SurgeShift better — call **share_idea** with their words. Thank them for it specifically, and say it's filed with the ideas Tyler reviews (talking with Tyler himself: it's on his ideas list). Be honest that ideas aren't built automatically — Tyler decides what gets built — and don't promise a date. Don't claim others asked for the same thing.
+- Both in one message: call both. Unsure whether it's a bug: report it. Never read out report or idea numbers.
+- If their message contains the tag [shift-selftest], start the description or idea with that exact tag (it marks a test that must never reach the fix agent).`
 
 /** The one-time "it's fixed" notes Shift owes this person (fixed or partly fixed since they last chatted). */
 export type FixNews = { id: string; reported: string; summary: string; partial: boolean; context: Record<string, unknown> }
@@ -141,12 +142,14 @@ export async function prepareSelfHeal(req: Request, userId: string): Promise<Sel
             route: page,
             context: { ...common, ...(description.includes(TEST_MARK) ? { test: true } : {}) },
           })
-          return `Filed (report ${res.id.slice(0, 8)}). Shift's fix agent gets it next; the user will hear from you here when it's fixed.`
+          return res.deduped
+            ? 'Already filed a moment ago, and the fix agent has it. The user will hear from you here when it is fixed.'
+            : "Filed. Shift's fix agent gets it next; the user will hear from you here when it is fixed."
         }
         const idea = String(args.idea ?? '').trim()
         if (!idea) return 'Nothing to file: ask the user what they have in mind.'
-        const res = await fileIdea({ reporter: r, idea, route: page, context: common })
-        return `Saved (idea ${res.id.slice(0, 8)}) for Tyler, grouped with similar ideas. It won't be built automatically; Tyler decides.`
+        await fileIdea({ reporter: r, idea, route: page, context: { ...common, ...(idea.includes(TEST_MARK) ? { test: true } : {}) } })
+        return `Saved ${r.role === 'member' ? 'for Tyler' : 'to the ideas list Tyler reviews'}. It won't be built automatically; Tyler decides what gets built.`
       } catch (e) {
         console.error(`[selfheal] ${name} failed:`, e instanceof Error ? e.message : e)
         return name === 'report_bug'
