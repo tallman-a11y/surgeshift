@@ -15,6 +15,7 @@ import { recordSignal } from '@/lib/learning'
 import { getWorkspace, actorName } from '@/lib/workspace'
 import { postReply } from '@/lib/post-reply'
 import { SELF_HEAL_TOOLS, prepareSelfHeal, selfHealLabel } from '@/lib/selfheal/tools'
+import { assistantReplyText, memoryTurnContent } from '@/lib/shift-memory-turn'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -543,6 +544,8 @@ export async function POST(req: NextRequest) {
         // Agentic loop — Claude may use multiple tools before final response
         let iteration = 0
         const MAX_ITER = 6
+        // Shift's final reply this turn (the last assistant message), for memory.
+        let finalReplyText = ''
 
         while (iteration < MAX_ITER) {
           iteration++
@@ -566,6 +569,7 @@ export async function POST(req: NextRequest) {
           }
 
           const finalMsg = await apiStream.finalMessage()
+          finalReplyText = assistantReplyText(finalMsg.content)
 
           if (finalMsg.stop_reason !== 'tool_use') break
 
@@ -602,22 +606,22 @@ export async function POST(req: NextRequest) {
           claudeMessages.push({ role: 'user', content: toolResults })
         }
 
-        // Collect final assistant text from the last turn for memory
-        const lastTurn = claudeMessages.at(-1)
-        if (lastTurn && lastUserMessage) {
-          const assistantText = Array.isArray(lastTurn.content)
-            ? (lastTurn.content as Array<{ type: string; text?: string }>)
-                .filter(b => b.type === 'text').map(b => b.text ?? '').join('')
-            : (typeof lastTurn.content === 'string' ? lastTurn.content : '')
-          if (assistantText) {
-            void recordMemory(memoryStore, embedding, {
+        // Save this turn to memory: the user's message + Shift's final reply.
+        // Awaited (not fire-and-forget) so the insert finishes before the function ends;
+        // a memory failure never breaks the chat.
+        const memoryContent = memoryTurnContent(lastUserMessage, finalReplyText)
+        if (memoryContent) {
+          try {
+            await recordMemory(memoryStore, embedding, {
               userId: user.id,
-              content: `User: ${lastUserMessage.slice(0, 300)}\nShift: ${assistantText.slice(0, 500)}`,
+              content: memoryContent,
               type: 'context',
               source: 'conversation',
               confidence: 0.6,
               salience: 0.4,
             })
+          } catch (err) {
+            console.error('[shift/chat] memory save failed', err)
           }
         }
 
