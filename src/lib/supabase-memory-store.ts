@@ -40,7 +40,10 @@ export class SupabaseMemoryStore implements MemoryStore {
       .select("id")
       .single();
 
-    if (error) return { id: null, reinforced: false };
+    if (error) {
+      console.error("[shift_memory] insert failed", error.message);
+      return { id: null, reinforced: false };
+    }
     return { id: (data as { id: string }).id, reinforced: false };
   }
 
