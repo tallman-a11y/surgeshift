@@ -378,7 +378,9 @@ export default function LandingPage() {
             <img src="/surgeshift-icon.png" alt="SurgeShift AI" width={34} height={34} style={{ flexShrink: 0, opacity: 0.85, borderRadius: '22%' }} />
             <span className="land-gradient-text" style={{ fontSize: '0.9rem', fontWeight: 800 }}>SurgeShift AI</span>
           </div>
-          <div style={{ display: 'flex', gap: '1.5rem', alignItems: 'center' }}>
+          <div style={{ display: 'flex', gap: '1.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
+            <Link href="/privacy" style={{ fontSize: '0.8rem', color: '#64748b', textDecoration: 'none' }}>Privacy</Link>
+            <Link href="/terms" style={{ fontSize: '0.8rem', color: '#64748b', textDecoration: 'none' }}>Terms</Link>
             <Link href="/login" style={{ fontSize: '0.8rem', color: '#1e293b', textDecoration: 'none' }}>Sign In</Link>
             <span style={{ fontSize: '0.8rem', color: '#0f172a' }}>
               Part of the <span className="land-gradient-text" style={{ fontWeight: 700 }}>AllShift AI</span> family

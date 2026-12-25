@@ -2,7 +2,9 @@
 
 import { useState, useEffect } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
+import Link from 'next/link'
 import { User, Key, Zap, CheckCircle, XCircle, Link2, Link2Off, PlayCircle, RefreshCw, AlertTriangle } from 'lucide-react'
+import HelpShiftLearn from './HelpShiftLearn'
 
 type Integration = { name: string; description: string; active: boolean }
 type Banner = { type: 'success' | 'error'; msg: string } | null
@@ -156,6 +158,9 @@ export default function SettingsClient({
         </div>
       </div>
 
+      {/* Help Shift learn: the switch for the one-time ask (migration 014) */}
+      <HelpShiftLearn />
+
       {/* Posting Connections */}
       <div className="surface-elevated rounded-2xl p-6">
         <div className="flex items-center gap-3 mb-1">
@@ -281,6 +286,13 @@ export default function SettingsClient({
           </p>
         </div>
       </div>
+
+      {/* Legal */}
+      <p className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
+        <Link href="/privacy" style={{ color: 'var(--color-accent)' }}>Privacy Policy</Link>
+        {' · '}
+        <Link href="/terms" style={{ color: 'var(--color-accent)' }}>Terms of Service</Link>
+      </p>
     </div>
   )
 }
