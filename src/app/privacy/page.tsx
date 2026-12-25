@@ -161,9 +161,8 @@ export default function PrivacyPage() {
         <p><strong>What we store:</strong> the access keys Google issues, your channel name or email address, the identifiers of the emails {PRODUCT} sent, and whether each was answered or bounced.</p>
         <p><strong>What we never do:</strong> we do not sell or rent this data, do not use it for advertising, do not let people read it except with your permission, for security, or to comply with law, and do not use it to train AI or machine-learning models.</p>
         <p>
-          <strong>Disconnecting:</strong> you can disconnect YouTube in Settings. To disconnect Gmail, remove {PRODUCT}&apos;s
-          access at <a href={GOOGLE_PERMISSIONS} target="_blank" rel="noopener noreferrer">myaccount.google.com/permissions</a> or
-          email <Support /> and we will delete the stored keys.
+          <strong>Disconnecting:</strong> you can disconnect YouTube and Gmail in Settings. You can also remove {PRODUCT}&apos;s
+          access at <a href={GOOGLE_PERMISSIONS} target="_blank" rel="noopener noreferrer">myaccount.google.com/permissions</a>.
         </p>
         <p>
           {PRODUCT}&apos;s use and transfer of information received from Google APIs to any other app will adhere to
@@ -222,7 +221,7 @@ export default function PrivacyPage() {
         <ul>
           <li>We keep your data while your account is open.</li>
           <li>You can dismiss drafts and disconnect Reddit and YouTube yourself, in {PRODUCT}.</li>
-          <li>{PRODUCT} does not have a delete-account button yet. To delete your account and its data, or any part of it, email <Support /> from your account email address and we will delete it within 30 days.</li>
+          <li>You can delete your account and its data in Settings. You can also ask us to delete it, or any part of it, by emailing <Support /> from your account email address, and we will delete it within 30 days.</li>
           <li>The do-not-email list is the exception: we keep an address that unsubscribed or bounced so it is never emailed again.</li>
           <li>If you received an email sent through {PRODUCT} and want it to stop, use the unsubscribe link in that email. To have your details removed, write to <Support />.</li>
         </ul>

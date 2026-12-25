@@ -122,9 +122,9 @@ export default function TermsPage() {
       <section>
         <h2>10. Termination</h2>
         <p>
-          You may stop using the Service at any time. To delete your account, email <Support /> from your account email
-          address; deletion removes your data as described in our <Privacy />. We reserve the right to suspend or
-          terminate accounts that violate these Terms.
+          You may stop using the Service at any time. You can delete your account in Settings; deletion removes your
+          data as described in our <Privacy />. We reserve the right to suspend or terminate accounts that violate
+          these Terms.
         </p>
       </section>
 
