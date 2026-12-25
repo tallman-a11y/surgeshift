@@ -24,6 +24,11 @@ export const runtime = 'nodejs'
 
 const NO_STORE = { 'Cache-Control': 'no-store' }
 
+// An answer is a deliberate tap in our own pages. Refuse a browser request another site started.
+function crossSite(req: Request): boolean {
+  return req.headers.get('sec-fetch-site') === 'cross-site'
+}
+
 async function caller() {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
@@ -38,6 +43,7 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  if (crossSite(req)) return NextResponse.json({ error: 'Forbidden' }, { status: 403, headers: NO_STORE })
   const user = await caller()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: NO_STORE })
 
@@ -60,7 +66,8 @@ export async function POST(req: NextRequest) {
   return NextResponse.json(learningConsentState(saved.row, user.created_at), { headers: NO_STORE })
 }
 
-export async function DELETE() {
+export async function DELETE(req: NextRequest) {
+  if (crossSite(req)) return NextResponse.json({ error: 'Forbidden' }, { status: 403, headers: NO_STORE })
   const user = await caller()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: NO_STORE })
   const saved = await withdrawLearning(user.id, 'settings')
