@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { User, Key, Zap, CheckCircle, XCircle, Link2, Link2Off, PlayCircle, RefreshCw, AlertTriangle } from 'lucide-react'
+import { User, Key, Zap, CheckCircle, XCircle, Link2, Link2Off, Mail, PlayCircle, RefreshCw, AlertTriangle } from 'lucide-react'
 import HelpShiftLearn from './HelpShiftLearn'
 import DeleteAccount from './DeleteAccount'
 
@@ -20,6 +20,9 @@ type Props = {
   youtubeConnected: boolean
   redditUsername: string | null
   youtubeUsername: string | null
+  // The mailbox outreach emails go out from. Connected on the Outreach page, disconnected here.
+  gmailConnected: boolean
+  gmailUsername: string | null
   // Members act on the owner's connected accounts but never connect or disconnect them.
   isOwner: boolean
   ownerName: string
@@ -42,7 +45,7 @@ function bannerFromParams(params: { get(name: string): string | null }): Banner 
 
 export default function SettingsClient({
   email, userId, integrations, redditConnected, youtubeConnected, redditUsername, youtubeUsername,
-  isOwner, ownerName,
+  gmailConnected, gmailUsername, isOwner, ownerName,
 }: Props) {
   const searchParams = useSearchParams()
   const router = useRouter()
@@ -61,7 +64,7 @@ export default function SettingsClient({
   }, [searchParams])
 
   useEffect(() => {
-    const platforms = [redditConnected && 'reddit', youtubeConnected && 'youtube'].filter(Boolean) as string[]
+    const platforms = [redditConnected && 'reddit', youtubeConnected && 'youtube', gmailConnected && 'gmail'].filter(Boolean) as string[]
     if (platforms.length === 0) return
     let cancelled = false
     for (const platform of platforms) {
@@ -77,18 +80,30 @@ export default function SettingsClient({
         })
     }
     return () => { cancelled = true }
-  }, [redditConnected, youtubeConnected])
+  }, [redditConnected, youtubeConnected, gmailConnected])
 
   async function handleDisconnect(platform: string) {
+    const label = platform === 'reddit' ? 'Reddit' : platform === 'gmail' ? 'Gmail' : 'YouTube'
+    // Gmail is the one disconnect with a side effect worth a second look.
+    if (platform === 'gmail' && !confirm('Disconnect Gmail? SurgeShift stops sending from this mailbox, and follow-up emails that have not gone out yet are cancelled.')) return
     setDisconnecting(platform)
     try {
-      await fetch('/api/platform-connections/disconnect', {
+      const res = await fetch('/api/platform-connections/disconnect', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ platform }),
       })
-      setBanner({ type: 'success', msg: `${platform === 'reddit' ? 'Reddit' : 'YouTube'} disconnected.` })
+      const data = await res.json().catch(() => ({})) as { message?: string; error?: string }
+      if (!res.ok) {
+        setBanner({ type: 'error', msg: data.error ?? `${label} was not disconnected. Please try again.` })
+        return
+      }
+      setBanner({ type: 'success', msg: data.message ?? `${label} disconnected.` })
+      // The other Google connection may have gone with it: check again rather than show a stale "Live".
+      setHealth({})
       router.refresh()
+    } catch {
+      setBanner({ type: 'error', msg: `${label} was not disconnected. Please try again.` })
     } finally {
       setDisconnecting(null)
     }
@@ -116,6 +131,15 @@ export default function SettingsClient({
       connected: youtubeConnected,
       username: youtubeUsername,
       connectHref: '/api/auth/youtube',
+    },
+    {
+      platform: 'gmail',
+      label: 'Gmail',
+      description: 'Send the outreach emails you approve from your own address',
+      icon: <Mail size={20} />,
+      connected: gmailConnected,
+      username: gmailUsername,
+      connectHref: '/api/auth/gmail',
     },
   ]
 
@@ -199,7 +223,7 @@ export default function SettingsClient({
                     )}
                     {status?.state === 'live' && (
                       <p className="text-xs mt-1 flex items-center gap-1 text-green-400">
-                        <CheckCircle size={10} /> Live — ready to post
+                        <CheckCircle size={10} /> {item.platform === 'gmail' ? 'Live — ready to send' : 'Live — ready to post'}
                       </p>
                     )}
                     {status?.state === 'dead' && (

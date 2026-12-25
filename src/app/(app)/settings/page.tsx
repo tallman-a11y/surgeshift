@@ -34,6 +34,8 @@ export default async function SettingsPage() {
       youtubeUsername={connectionMap['youtube'] ?? null}
       redditConnected={'reddit' in connectionMap}
       youtubeConnected={'youtube' in connectionMap}
+      gmailUsername={connectionMap['gmail'] ?? null}
+      gmailConnected={'gmail' in connectionMap}
       isOwner={ws.isOwner}
       ownerName={ownerLabel(ws)}
     />

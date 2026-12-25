@@ -92,6 +92,9 @@ export async function runSends(supabase: SupabaseClient, brand: SendBrand, appUr
       if (v === 'replied') report.replied++
       else report.bounced++
     } catch (e) {
+      // 404 = the thread is not in this mailbox (the mailbox was changed, or the thread was deleted there).
+      // There is nothing to read and nothing to stop, and saying so every hour for three weeks helps nobody.
+      if (e instanceof GmailError && e.status === 404) continue
       report.errors.push(`check ${p.company}: ${e instanceof Error ? e.message : String(e)}`)
     }
   }
