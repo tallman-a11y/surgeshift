@@ -87,6 +87,8 @@ beforeEach(() => {
   ]
   tables.workspace_members = [{ member_id: 'm1', owner_id: OWNER }]
   tables.shift_feedback = []
+  // The owner has said yes to "Help Shift learn"; without it no signal is written at all.
+  tables.learning_consent = [{ user_id: OWNER, learn_answer: 'yes' }]
 })
 
 describe('act door key', () => {
@@ -167,6 +169,16 @@ describe('writes and undo', () => {
     expect(tables.opportunities.find((o) => o.id === OPP)).toMatchObject({ status: 'pending', dismiss_reason: null, dismissed_by: null })
     expect(tables.shift_feedback).toHaveLength(0)
     await expect(runUndo(ctxFor('owner'), { kind: 'opportunity.restore', input: { id: OPP, status: 'pending' } })).rejects.toThrow(/left as it is/)
+  })
+
+  it('with no yes to "Help Shift learn" the dismissal still works and no signal is written', async () => {
+    tables.learning_consent = []
+    const r = await runAction(ctxFor('owner'), 'opportunity.dismiss', { id: OPP, reason: 'off topic' }, false)
+    expect(tables.opportunities.find((o) => o.id === OPP)!.status).toBe('dismissed')
+    expect(tables.shift_feedback).toHaveLength(0)
+    const u = await runUndo(ctxFor('owner'), (r as { undo: { kind: string; input: unknown } }).undo)
+    expect(u.detail).toMatch(/back in the queue/)
+    expect(tables.opportunities.find((o) => o.id === OPP)).toMatchObject({ status: 'pending' })
   })
 
   it('tester clicks never reach the learning genome', async () => {

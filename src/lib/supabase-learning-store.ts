@@ -5,11 +5,20 @@ import type {
   OutcomeRecord,
   UserPreferences,
 } from "@allshift/core";
+import { mayLearnFrom } from "@/lib/learning-consent-server";
+
+/** The one kind of outcome an account's own Performance page reads back (its calibration). */
+const OWN_VIEW_PREDICTION = "opportunity_score";
 
 export class SupabaseLearningStore implements LearningStore {
   constructor(private readonly supabase: SupabaseClient) {}
 
+  /**
+   * A learning signal (see src/lib/learning.ts): written only with the account's yes.
+   * Null with no yes, which the brain already treats as "nothing recorded".
+   */
   async recordFeedback(entry: FeedbackEntry): Promise<string | null> {
+    if (!(await mayLearnFrom(entry.userId, this.supabase))) return null;
     const { data, error } = await this.supabase
       .from("shift_feedback")
       .insert({
@@ -29,7 +38,16 @@ export class SupabaseLearningStore implements LearningStore {
     return (data as { id: string }).id;
   }
 
+  /**
+   * The account's own Performance page reads its opportunity_score rows, so those are kept
+   * for every account (as the outcomes cron's are). Any other outcome has no reader of the
+   * account's own: it is a learning signal and waits for a yes.
+   */
   async recordOutcome(record: OutcomeRecord): Promise<void> {
+    if (
+      record.predictionType !== OWN_VIEW_PREDICTION &&
+      !(await mayLearnFrom(record.userId, this.supabase))
+    ) return;
     await this.supabase.from("shift_learning_outcomes").insert({
       user_id: record.userId,
       prediction_type: record.predictionType,
@@ -41,6 +59,7 @@ export class SupabaseLearningStore implements LearningStore {
     });
   }
 
+  /** One account's own rows, for that same account's answers: not gated. */
   async getPreferences(
     userId: string,
     domain?: string,

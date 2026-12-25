@@ -32,6 +32,13 @@ export const LEARN_ASK_VERSION = 1
  */
 export const LEARN_ASK_INTRODUCED = '2026-12-25'
 
+/**
+ * What a shared pattern carries to say it was built only from accounts that said yes
+ * (shift_collective_patterns.consent_basis, migration 015). A pattern without it is never
+ * put in front of the model.
+ */
+export const LEARN_CONSENT_BASIS = `opt_in:surgeshift:${LEARN_ASK_VERSION}`
+
 /** The one-time ask, in Shift's voice. */
 export const LEARN_ASK = {
   heading: 'Can Shift learn from your work?',

@@ -59,4 +59,6 @@ create policy user_reads_own_learning_consent on public.learning_consent
   using (auth.uid() = user_id);
 
 -- No insert, update or delete policy: writes are the service role's alone (POST and DELETE /api/learning-consent).
-revoke insert, update, delete on public.learning_consent from anon, authenticated;
+-- The browser roles keep exactly one right, to read, and the policy above narrows that to their own row.
+revoke all on public.learning_consent from anon, authenticated;
+grant select on public.learning_consent to authenticated;
