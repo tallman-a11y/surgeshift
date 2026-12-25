@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { createServiceClient } from '@/lib/supabase/service'
+import { mayLearnFromAll } from '@/lib/learning-consent-server'
 
 /**
  * Learning signals.
@@ -16,6 +17,12 @@ import { createServiceClient } from '@/lib/supabase/service'
  * These land in `shift_feedback`, which @allshift/core's genome distiller already
  * knows how to cluster into collective patterns. Failures are swallowed on
  * purpose: never block a post because bookkeeping failed.
+ *
+ * "Help Shift learn" (2026-12-25): this record exists to teach Shift across accounts and
+ * to train AllShift's own models; nothing an account sees is read from it (what a person
+ * did with a draft is kept on the opportunity itself). So it is written only when the
+ * account, and the member who acted if that is someone else, has said yes. With no yes
+ * nothing is written, and the post or dismissal goes through exactly as before.
  */
 
 export type Signal = 'accept' | 'edit' | 'reject'
@@ -55,6 +62,9 @@ export async function recordSignal(
 ): Promise<void> {
   try {
     const admin = createServiceClient()
+    // The gate: one indexed read. Any doubt (no row, a no, an unreadable record) writes nothing.
+    const actorId = typeof input.metadata?.actor_id === 'string' ? input.metadata.actor_id : null
+    if (!(await mayLearnFromAll([input.userId, actorId], admin))) return
     const { error } = await admin.from('shift_feedback').insert({
       user_id: input.userId,
       signal,

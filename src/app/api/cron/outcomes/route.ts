@@ -109,6 +109,10 @@ export async function GET(req: NextRequest) {
 
     // Predicted vs actual. `predicted_value` is the score we assigned before
     // posting; `actual_value` is what the community did with the reply.
+    // Kept for every account, whatever its "Help Shift learn" answer: the account's own
+    // Performance page reads these rows back (its calibration), and nothing reads this
+    // table across accounts. Anything that ever does must go through onlyFromYesAccounts
+    // (src/lib/learning-consent-server.ts) first.
     if (row.brands?.user_id) {
       await supabase.from('shift_learning_outcomes').insert({
         user_id: row.brands.user_id,

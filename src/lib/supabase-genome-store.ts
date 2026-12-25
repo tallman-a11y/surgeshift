@@ -9,6 +9,18 @@ import type {
   ModelVersion,
 } from "@allshift/core";
 import { greedyCluster, centroid } from "@allshift/core";
+import { LEARN_CONSENT_BASIS } from "@/lib/learning-consent";
+import { onlyFromYesAccounts } from "@/lib/learning-consent-server";
+
+/**
+ * "Help Shift learn" (2026-12-25). This store is the cross-account half of the loop, so
+ * every way in and out of it waits for a yes:
+ *  - distill and exportFineTuningData read only signals whose account has a yes right now;
+ *  - a pattern distill writes is stamped consent_basis (migration 015);
+ *  - getCollectivePatterns hands a prompt only patterns that carry consent_basis. Older
+ *    patterns stay in the table, switched off. If the column is not there yet the read
+ *    fails closed: no patterns, never an error to the customer.
+ */
 
 export class SupabaseGenomeStore implements GenomeStore {
   constructor(private readonly supabase: SupabaseClient) {}
@@ -32,39 +44,47 @@ export class SupabaseGenomeStore implements GenomeStore {
     queryEmbedding?: number[] | null,
     limit = 5,
   ): Promise<CollectivePattern[]> {
-    if (queryEmbedding && queryEmbedding.length > 0) {
-      const { data } = await this.supabase.rpc("match_collective_patterns", {
-        query_embedding: JSON.stringify(queryEmbedding),
-        match_domain: domain,
-        match_count: limit,
-      });
-      return (data ?? []).map((row: Record<string, unknown>) => ({
-        id: row.id as string,
-        domain: row.domain as string,
-        pattern: row.pattern as string,
-        confidence: row.confidence as number,
-        signalCount: row.signal_count as number,
-        examples: (row.examples as string[] | null) ?? [],
-        updatedAt: row.updated_at as string,
-      }));
+    try {
+      if (queryEmbedding && queryEmbedding.length > 0) {
+        // The search function does not know about consent_basis, so ask it for extra
+        // matches and keep only the ones the table says were built from yes accounts.
+        const { data, error } = await this.supabase.rpc("match_collective_patterns", {
+          query_embedding: JSON.stringify(queryEmbedding),
+          match_domain: domain,
+          match_count: limit * 4,
+        });
+        if (error) return [];
+        const matches = (data ?? []) as Array<Record<string, unknown>>;
+        if (matches.length === 0) return [];
+        const { data: allowed, error: basisError } = await this.supabase
+          .from("shift_collective_patterns")
+          .select("id, consent_basis")
+          .in("id", matches.map((row) => row.id as string))
+          .not("consent_basis", "is", null);
+        if (basisError) return []; // column missing (015 not applied) or unreadable: no patterns
+        const ok = new Set(
+          ((allowed ?? []) as Array<{ id: string; consent_basis: string | null }>)
+            .filter((row) => !!row.consent_basis)
+            .map((row) => row.id),
+        );
+        return matches.filter((row) => ok.has(row.id as string)).slice(0, limit).map(toPattern);
+      }
+
+      const { data, error } = await this.supabase
+        .from("shift_collective_patterns")
+        .select("*")
+        .eq("domain", domain)
+        .not("consent_basis", "is", null)
+        .order("confidence", { ascending: false })
+        .limit(limit);
+      if (error) return []; // column missing (015 not applied) or unreadable: no patterns
+
+      return ((data ?? []) as Array<Record<string, unknown>>)
+        .filter((row) => !!row.consent_basis)
+        .map(toPattern);
+    } catch {
+      return [];
     }
-
-    const { data } = await this.supabase
-      .from("shift_collective_patterns")
-      .select("*")
-      .eq("domain", domain)
-      .order("confidence", { ascending: false })
-      .limit(limit);
-
-    return (data ?? []).map((row: Record<string, unknown>) => ({
-      id: row.id as string,
-      domain: row.domain as string,
-      pattern: row.pattern as string,
-      confidence: row.confidence as number,
-      signalCount: row.signal_count as number,
-      examples: (row.examples as string[] | null) ?? [],
-      updatedAt: row.updated_at as string,
-    }));
   }
 
   async distill(
@@ -75,20 +95,27 @@ export class SupabaseGenomeStore implements GenomeStore {
     const since = new Date();
     since.setDate(since.getDate() - 60);
 
-    const { data: rows } = await this.supabase
+    const { data: found } = await this.supabase
       .from("shift_feedback")
-      .select("id, original_text, user_message, response_embedding")
+      .select("id, user_id, metadata, original_text, user_message, response_embedding")
       .eq("domain", domain)
       .eq("signal", "accept")
       .gte("created_at", since.toISOString())
       .not("response_embedding", "is", null)
       .limit(200);
 
-    if (!rows || rows.length < 5) return 0;
+    type Row = {
+      id: string; user_id: string | null; metadata: unknown;
+      original_text: string; user_message: string | null; response_embedding: unknown;
+    };
 
-    type Row = { id: string; original_text: string; user_message: string | null; response_embedding: unknown };
+    // Only accounts with a yes right now. Rows saved before the ask, or by an account that
+    // has since said no, stay in the table and stay out of here.
+    const rows = await onlyFromYesAccounts((found ?? []) as Row[], this.supabase);
 
-    const signals = (rows as Row[]).map((r) => ({
+    if (rows.length < 5) return 0;
+
+    const signals = rows.map((r) => ({
       ...r,
       embedding: parseEmbedding(r.response_embedding),
     })).filter((r) => r.embedding !== null) as Array<Row & { embedding: number[] }>;
@@ -134,14 +161,17 @@ Start directly with the pattern (no preamble, no quotes).`;
         // centroid is used for deduplication within clusters — stored implicitly
         void clusterCentroid;
 
-        await this.supabase.from("shift_collective_patterns").insert({
+        const { error: insertError } = await this.supabase.from("shift_collective_patterns").insert({
           domain,
           pattern: patternText,
           confidence: Math.min(0.99, 0.5 + indices.length / 50),
           signal_count: indices.length,
           examples: examples.slice(0, 3),
           embedding: patternEmbedding ? JSON.stringify(patternEmbedding) : null,
+          consent_basis: LEARN_CONSENT_BASIS,
         });
+        // No column yet (015 not applied) means no pattern is saved, rather than one saved unmarked.
+        if (insertError) continue;
 
         written++;
       } catch {
@@ -159,7 +189,7 @@ Start directly with the pattern (no preamble, no quotes).`;
   ): Promise<FineTuningPair[]> {
     let query = this.supabase
       .from("shift_feedback")
-      .select("signal, original_text, edited_text, user_message, domain")
+      .select("user_id, metadata, signal, original_text, edited_text, user_message, domain")
       .eq("domain", domain)
       .in("signal", ["accept", "edit"])
       .not("user_message", "is", null)
@@ -170,7 +200,13 @@ Start directly with the pattern (no preamble, no quotes).`;
     const { data } = await query;
     if (!data) return [];
 
-    return (data as Array<Record<string, unknown>>).map((row) => ({
+    // Training data: only accounts with a yes right now.
+    const allowed = await onlyFromYesAccounts(
+      data as Array<Record<string, unknown> & { user_id?: string | null; metadata?: unknown }>,
+      this.supabase,
+    );
+
+    return allowed.map((row) => ({
       messages: [
         { role: "user" as const, content: row.user_message as string },
         { role: "assistant" as const, content: row.original_text as string },
@@ -254,6 +290,18 @@ Start directly with the pattern (no preamble, no quotes).`;
     if (error) return null;
     return (data as { id: string }).id;
   }
+}
+
+function toPattern(row: Record<string, unknown>): CollectivePattern {
+  return {
+    id: row.id as string,
+    domain: row.domain as string,
+    pattern: row.pattern as string,
+    confidence: row.confidence as number,
+    signalCount: row.signal_count as number,
+    examples: (row.examples as string[] | null) ?? [],
+    updatedAt: row.updated_at as string,
+  };
 }
 
 function parseEmbedding(raw: unknown): number[] | null {

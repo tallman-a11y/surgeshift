@@ -1,8 +1,10 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
 import { signIn } from '@/lib/supabase/auth-actions'
 import { Zap, Loader2 } from 'lucide-react'
+import { SIGN_IN_AGREEMENT } from '@/lib/learning-consent'
 
 export default function LoginPage() {
   const [email, setEmail] = useState('')
@@ -73,6 +75,14 @@ export default function LoginPage() {
             {loading ? <><Loader2 size={15} className="animate-spin" /> Signing in…</> : 'Sign in'}
           </button>
         </form>
+
+        <p className="mt-4 text-xs leading-relaxed" style={{ color: 'var(--color-text-muted)' }}>
+          {SIGN_IN_AGREEMENT.before}
+          <Link href="/terms" style={{ color: 'var(--color-accent)' }}>{SIGN_IN_AGREEMENT.terms}</Link>
+          {SIGN_IN_AGREEMENT.between}
+          <Link href="/privacy" style={{ color: 'var(--color-accent)' }}>{SIGN_IN_AGREEMENT.privacy}</Link>
+          {SIGN_IN_AGREEMENT.after}
+        </p>
       </div>
 
       <p className="mt-6 text-xs" style={{ color: 'var(--color-text-dim)' }}>

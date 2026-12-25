@@ -201,7 +201,7 @@ export default function LandingPage() {
           >
             <Link href="/login" className="land-gradient-btn land-glow-sm"
               style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', color: '#fff', padding: '1rem 2.5rem', borderRadius: '9999px', fontSize: '1.05rem', fontWeight: 800, textDecoration: 'none' }}>
-              Start for free <ArrowRight size={16} />
+              Sign in <ArrowRight size={16} />
             </Link>
             <Link href="/login" className="land-glass"
               style={{ display: 'inline-flex', alignItems: 'center', color: 'rgba(255,255,255,0.5)', padding: '1rem 2rem', borderRadius: '9999px', fontSize: '1.05rem', fontWeight: 600, textDecoration: 'none' }}>
@@ -365,7 +365,7 @@ export default function LandingPage() {
             </p>
             <Link href="/login" className="land-gradient-btn land-glow-sm"
               style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', color: '#fff', padding: '1rem 2.75rem', borderRadius: '9999px', fontSize: '1.05rem', fontWeight: 800, textDecoration: 'none' }}>
-              Get started free <ArrowRight size={16} />
+              Sign in <ArrowRight size={16} />
             </Link>
           </motion.div>
         </div>
@@ -378,7 +378,9 @@ export default function LandingPage() {
             <img src="/surgeshift-icon.png" alt="SurgeShift AI" width={34} height={34} style={{ flexShrink: 0, opacity: 0.85, borderRadius: '22%' }} />
             <span className="land-gradient-text" style={{ fontSize: '0.9rem', fontWeight: 800 }}>SurgeShift AI</span>
           </div>
-          <div style={{ display: 'flex', gap: '1.5rem', alignItems: 'center' }}>
+          <div style={{ display: 'flex', gap: '1.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
+            <Link href="/privacy" style={{ fontSize: '0.8rem', color: '#64748b', textDecoration: 'none' }}>Privacy</Link>
+            <Link href="/terms" style={{ fontSize: '0.8rem', color: '#64748b', textDecoration: 'none' }}>Terms</Link>
             <Link href="/login" style={{ fontSize: '0.8rem', color: '#1e293b', textDecoration: 'none' }}>Sign In</Link>
             <span style={{ fontSize: '0.8rem', color: '#0f172a' }}>
               Part of the <span className="land-gradient-text" style={{ fontWeight: 700 }}>AllShift AI</span> family

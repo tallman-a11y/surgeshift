@@ -27,7 +27,9 @@ export async function updateSession(request: NextRequest) {
   const isAuthPage = pathname === '/login' || pathname.startsWith('/auth')
   const isApiRoute = pathname.startsWith('/api')
   // /u/<token> is the unsubscribe page a cold-email recipient opens — never behind a login.
-  const isPublic = isAuthPage || isApiRoute || pathname === '/' || pathname.startsWith('/u/')
+  // /privacy and /terms are linked from the sign-in screen, so they must open without one.
+  const isLegalPage = pathname === '/privacy' || pathname === '/terms'
+  const isPublic = isAuthPage || isApiRoute || pathname === '/' || pathname.startsWith('/u/') || isLegalPage
 
   if (!user && !isPublic) {
     const url = request.nextUrl.clone()
