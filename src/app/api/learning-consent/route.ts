@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { isLearnAnswer, isLearnSurface, learningConsentState, type LearnSurface } from '@/lib/learning-consent'
 import { readLearningConsent, recordLearnAnswer, withdrawLearning } from '@/lib/learning-consent-server'
+import { allow } from '@/lib/rate-limit'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
@@ -23,6 +24,13 @@ export const runtime = 'nodejs'
  */
 
 const NO_STORE = { 'Cache-Control': 'no-store' }
+
+// A switch is tapped a few times, not hundreds: one person's writes per minute (src/lib/rate-limit.ts).
+const WRITES_PER_MINUTE = 20
+function tooMany(userId: string): boolean {
+  return !allow(`learning-consent:${userId}`, WRITES_PER_MINUTE, 60_000)
+}
+const SLOW_DOWN = () => NextResponse.json({ error: 'Too many changes. Wait a minute and try again.' }, { status: 429, headers: NO_STORE })
 
 // An answer is a deliberate tap in our own pages. Refuse a browser request another site started.
 function crossSite(req: Request): boolean {
@@ -46,6 +54,7 @@ export async function POST(req: NextRequest) {
   if (crossSite(req)) return NextResponse.json({ error: 'Forbidden' }, { status: 403, headers: NO_STORE })
   const user = await caller()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: NO_STORE })
+  if (tooMany(user.id)) return SLOW_DOWN()
 
   let body: { answer?: unknown; surface?: unknown }
   try {
@@ -70,6 +79,7 @@ export async function DELETE(req: NextRequest) {
   if (crossSite(req)) return NextResponse.json({ error: 'Forbidden' }, { status: 403, headers: NO_STORE })
   const user = await caller()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers: NO_STORE })
+  if (tooMany(user.id)) return SLOW_DOWN()
   const saved = await withdrawLearning(user.id, 'settings')
   if (!saved.ok) return NextResponse.json({ error: saved.error }, { status: 500, headers: NO_STORE })
   return NextResponse.json(learningConsentState(saved.row, user.created_at), { headers: NO_STORE })

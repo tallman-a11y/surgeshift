@@ -5,6 +5,7 @@ import { useSearchParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { User, Key, Zap, CheckCircle, XCircle, Link2, Link2Off, PlayCircle, RefreshCw, AlertTriangle } from 'lucide-react'
 import HelpShiftLearn from './HelpShiftLearn'
+import DeleteAccount from './DeleteAccount'
 
 type Integration = { name: string; description: string; active: boolean }
 type Banner = { type: 'success' | 'error'; msg: string } | null
@@ -286,6 +287,9 @@ export default function SettingsClient({
           </p>
         </div>
       </div>
+
+      {/* Delete account: the person signed in deletes their own account */}
+      <DeleteAccount isOwner={isOwner} ownerName={ownerName} />
 
       {/* Legal */}
       <p className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
