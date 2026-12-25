@@ -205,15 +205,15 @@ export default function SettingsClient({
             return (
               <div
                 key={item.platform}
-                className={`flex items-center justify-between py-3.5 ${i < postingConnections.length - 1 ? 'border-b border-white/5' : ''}`}
+                className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-2 py-3.5 ${i < postingConnections.length - 1 ? 'border-b border-white/5' : ''}`}
               >
-                <div className="flex items-start gap-3">
-                  <span style={{ color: item.connected ? 'var(--color-accent)' : 'var(--color-text-dim)' }}>
+                <div className="flex items-start gap-3 min-w-0">
+                  <span className="shrink-0" style={{ color: item.connected ? 'var(--color-accent)' : 'var(--color-text-dim)' }}>
                     {item.icon}
                   </span>
-                  <div>
+                  <div className="min-w-0">
                     <p className="text-sm font-medium" style={{ color: 'var(--color-text)' }}>{item.label}</p>
-                    <p className="text-xs mt-0.5" style={{ color: 'var(--color-text-dim)' }}>
+                    <p className="text-xs mt-0.5 [overflow-wrap:anywhere]" style={{ color: 'var(--color-text-dim)' }}>
                       {item.connected && item.username ? `Connected as ${item.username}` : item.description}
                     </p>
                     {item.connected && !status && (
@@ -233,7 +233,7 @@ export default function SettingsClient({
                     )}
                   </div>
                 </div>
-                {isOwner && <div className="flex items-center gap-2">
+                {isOwner && <div className="flex flex-wrap items-center justify-end gap-2 ml-auto">
                   {status?.state === 'dead' && (
                     <a
                       href={item.connectHref}
